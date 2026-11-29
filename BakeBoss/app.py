@@ -107,6 +107,44 @@ class CreditPayment(db.Model):
     customer = db.relationship("Customer", backref="credit_payments")
 
 
+class InventoryItem(db.Model):
+    __tablename__ = "inventory_item"
+    id = db.Column(db.Integer, primary_key=True)
+    item_name = db.Column(db.String(120), nullable=False, unique=True)
+    category = db.Column(db.String(60), nullable=False, default="Ingredients")
+    quantity_on_hand = db.Column(db.Numeric(12, 3), nullable=False, default=0)
+    unit = db.Column(db.String(20), nullable=False, default="pcs")
+    reorder_level = db.Column(db.Numeric(12, 3), nullable=False, default=0)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    @property
+    def stock_status(self):
+        quantity = Decimal(str(self.quantity_on_hand))
+        threshold = Decimal(str(self.reorder_level))
+        if quantity <= 0:
+            return "Out of stock"
+        if quantity <= threshold:
+            return "Low stock"
+        return "In stock"
+
+
+class Supplier(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(120), nullable=False, unique=True)
+    contact_person = db.Column(db.String(120), default="")
+    phone = db.Column(db.String(40), default="")
+    email = db.Column(db.String(120), default="")
+    supplies = db.Column(db.String(180), default="")
+
+
+class CalendarEvent(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(140), nullable=False)
+    event_date = db.Column(db.Date, nullable=False)
+    event_type = db.Column(db.String(40), default="General")
+    notes = db.Column(db.String(255), default="")
+
+
 @login_manager.user_loader
 def load_user(user_id):
     return db.session.get(User, int(user_id))
@@ -141,6 +179,18 @@ def customer_balance(customer_id):
     return Decimal(str(credit_sales)) - Decimal(str(payments))
 
 
+@app.context_processor
+def inject_inventory_alerts():
+    if not current_user.is_authenticated:
+        return {"inventory_alert_count": 0, "inventory_alert_items": []}
+    try:
+        rows = InventoryItem.query.order_by(InventoryItem.item_name).all()
+        alerts = [item for item in rows if item.stock_status != "In stock"]
+        return {"inventory_alert_count": len(alerts), "inventory_alert_items": alerts}
+    except Exception:
+        return {"inventory_alert_count": 0, "inventory_alert_items": []}
+
+
 def money(value):
     try:
         amount = Decimal(str(value))
@@ -159,14 +209,14 @@ def health():
 @app.route("/")
 def index():
     if current_user.is_authenticated:
-        return redirect(url_for("sales"))
+        return redirect(url_for("dashboard"))
     return redirect(url_for("login"))
 
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if current_user.is_authenticated:
-        return redirect(url_for("sales"))
+        return redirect(url_for("dashboard"))
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
@@ -185,6 +235,118 @@ def logout():
     return redirect(url_for("login"))
 
 
+@app.route("/dashboard")
+@roles_required(*ALL_ROLES)
+def dashboard():
+    today = datetime.utcnow().date()
+    day_start = datetime.combine(today, datetime.min.time())
+    day_end = datetime.combine(today, datetime.max.time())
+    today_sales = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(Sale.created_at >= day_start, Sale.created_at <= day_end).scalar()
+    recent_sales = Sale.query.order_by(Sale.created_at.desc()).limit(6).all()
+    low_items = [x for x in InventoryItem.query.all() if x.stock_status != "In stock"]
+    return render_template("dashboard.html", today_sales=today_sales, sales_count=Sale.query.count(),
+        product_count=Product.query.count(), low_items=low_items, recent_sales=recent_sales,
+        inventory_count=InventoryItem.query.count())
+
+
+@app.route("/pos")
+@roles_required(*ALL_ROLES)
+def pos():
+    return redirect(url_for("sales"))
+
+
+@app.route("/orders")
+@roles_required(*ALL_ROLES)
+def orders():
+    rows = Sale.query.order_by(Sale.created_at.desc()).limit(100).all()
+    return render_template("module_table.html", title="Orders", subtitle="Walk-in and on-call orders recorded through POS.", rows=rows, module="orders")
+
+
+@app.route("/products")
+@roles_required(*ALL_ROLES)
+def products_page():
+    rows = Product.query.order_by(Product.product_name).all()
+    return render_template("module_table.html", title="Products", subtitle="Product catalog from your existing product dataset.", rows=rows, module="products")
+
+
+@app.route("/ingredients")
+@roles_required(*ALL_ROLES)
+def ingredients():
+    rows = InventoryItem.query.filter(func.lower(InventoryItem.category).like("%ingredient%")).order_by(InventoryItem.item_name).all()
+    return render_template("module_table.html", title="Ingredients", subtitle="Track baking ingredients, quantities, units, and reorder thresholds.", rows=rows, module="ingredients", can_manage=current_user.role == "Owner / Inventory Manager")
+
+
+@app.route("/suppliers", methods=["GET", "POST"])
+@roles_required(*ALL_ROLES)
+def suppliers():
+    if request.method == "POST":
+        if current_user.role != "Owner / Inventory Manager":
+            flash("Only the Owner / Inventory Manager can manage suppliers.", "error")
+            return redirect(url_for("suppliers"))
+        name = request.form.get("name", "").strip()
+        if not name:
+            flash("Supplier name is required.", "error")
+        elif Supplier.query.filter_by(name=name).first():
+            flash("That supplier already exists.", "error")
+        else:
+            db.session.add(Supplier(name=name, contact_person=request.form.get("contact_person", "").strip(),
+                phone=request.form.get("phone", "").strip(), email=request.form.get("email", "").strip(),
+                supplies=request.form.get("supplies", "").strip()))
+            db.session.commit()
+            flash("Supplier added.", "success")
+        return redirect(url_for("suppliers"))
+    return render_template("module_table.html", title="Suppliers", subtitle="Maintain bakery supplier contacts and supplied items.", rows=Supplier.query.order_by(Supplier.name).all(), module="suppliers", can_manage=current_user.role == "Owner / Inventory Manager")
+
+
+@app.route("/calendar", methods=["GET", "POST"])
+@roles_required(*ALL_ROLES)
+def calendar():
+    if request.method == "POST":
+        try:
+            event_date = datetime.strptime(request.form.get("event_date", ""), "%Y-%m-%d").date()
+            title = request.form.get("title", "").strip()
+            if not title:
+                raise ValueError
+            db.session.add(CalendarEvent(title=title, event_date=event_date,
+                event_type=request.form.get("event_type", "General"), notes=request.form.get("notes", "").strip()))
+            db.session.commit()
+            flash("Calendar event saved.", "success")
+        except ValueError:
+            db.session.rollback()
+            flash("Enter a valid event title and date.", "error")
+        return redirect(url_for("calendar"))
+    events = CalendarEvent.query.order_by(CalendarEvent.event_date).all()
+    return render_template("module_table.html", title="Calendar", subtitle="Plan deliveries, inventory counts, production, and order deadlines.", rows=events, module="calendar", can_manage=current_user.role == "Owner / Inventory Manager")
+
+
+@app.route("/reports")
+@roles_required(*ALL_ROLES)
+def reports():
+    sales_rows = Sale.query.order_by(Sale.created_at.desc()).all()
+    total = sum((Decimal(str(x.total)) for x in sales_rows), Decimal("0.00"))
+    cash = sum((Decimal(str(x.total)) for x in sales_rows if x.payment_method == "Cash"), Decimal("0.00"))
+    credit = sum((Decimal(str(x.total)) for x in sales_rows if x.payment_method == "Credit"), Decimal("0.00"))
+    return render_template("reports.html", sales_rows=sales_rows, total=total, cash=cash, credit=credit)
+
+
+@app.route("/settings", methods=["GET", "POST"])
+@roles_required(*ALL_ROLES)
+def settings():
+    if request.method == "POST":
+        old = request.form.get("current_password", "")
+        new = request.form.get("new_password", "")
+        if not current_user.check_password(old):
+            flash("Current password is incorrect.", "error")
+        elif len(new) < 8:
+            flash("New password must be at least 8 characters.", "error")
+        else:
+            current_user.set_password(new)
+            db.session.commit()
+            flash("Password updated.", "success")
+        return redirect(url_for("settings"))
+    return render_template("settings.html")
+
+
 @app.route("/sales")
 @roles_required(*ALL_ROLES)
 def sales():
@@ -200,6 +362,63 @@ def sales():
         "sales.html", sales=sales_rows, products=products, customers=customer_data,
         can_record=current_user.role in SALES_ROLES
     )
+
+
+@app.route("/inventory", methods=["GET", "POST"])
+@roles_required(*ALL_ROLES)
+def inventory():
+    if request.method == "POST":
+        if current_user.role != "Owner / Inventory Manager":
+            flash("Only the Owner / Inventory Manager can change inventory records.", "error")
+            return redirect(url_for("inventory"))
+        try:
+            name = request.form.get("item_name", "").strip()
+            category = request.form.get("category", "Ingredients").strip() or "Ingredients"
+            unit = request.form.get("unit", "pcs").strip() or "pcs"
+            quantity = Decimal(request.form.get("quantity_on_hand", "0"))
+            reorder = Decimal(request.form.get("reorder_level", "0"))
+            if not name or quantity < 0 or reorder < 0:
+                raise ValueError
+            item = InventoryItem.query.filter(func.lower(InventoryItem.item_name) == name.lower()).first()
+            if item:
+                item.category, item.unit = category, unit
+                item.quantity_on_hand, item.reorder_level = quantity, reorder
+                flash("Inventory item updated.", "success")
+            else:
+                db.session.add(InventoryItem(item_name=name, category=category,
+                    unit=unit, quantity_on_hand=quantity, reorder_level=reorder))
+                flash("Inventory item added.", "success")
+            db.session.commit()
+        except (ValueError, InvalidOperation):
+            db.session.rollback()
+            flash("Enter a valid item name and non-negative stock quantities.", "error")
+        return redirect(url_for("inventory"))
+    items = InventoryItem.query.order_by(InventoryItem.item_name).all()
+    return render_template("inventory.html", items=items,
+        can_manage=current_user.role == "Owner / Inventory Manager")
+
+
+@app.route("/inventory/<int:item_id>/adjust", methods=["POST"])
+@roles_required("Owner / Inventory Manager")
+def adjust_inventory(item_id):
+    item = db.session.get(InventoryItem, item_id)
+    if not item:
+        flash("Inventory item not found.", "error")
+        return redirect(url_for("inventory"))
+    try:
+        quantity = Decimal(request.form.get("quantity_on_hand", ""))
+        reorder = Decimal(request.form.get("reorder_level", ""))
+        if quantity < 0 or reorder < 0:
+            raise ValueError
+        item.quantity_on_hand = quantity
+        item.reorder_level = reorder
+        item.updated_at = datetime.utcnow()
+        db.session.commit()
+        flash("Stock quantity updated.", "success")
+    except (ValueError, InvalidOperation):
+        db.session.rollback()
+        flash("Enter valid non-negative quantities.", "error")
+    return redirect(url_for("inventory"))
 
 
 @app.route("/api/sales", methods=["POST"])
