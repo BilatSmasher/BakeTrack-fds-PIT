@@ -1,4 +1,6 @@
 import os
+import csv
+from pathlib import Path
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
@@ -10,16 +12,21 @@ from sqlalchemy import func
 from werkzeug.security import check_password_hash, generate_password_hash
 from functools import wraps
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder="templates", static_folder="static")
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
-if not app.config["SECRET_Key"]:
-    raise RuntimeError("SECRET_KEY ENVRONMENT IS REQUIRED")    
+if not app.config["SECRET_KEY"]:
+    app.config["SECRET_KEY"] = "local-development-only-change-this"
+
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
     "DATABASE_URL", "sqlite:///bakeboss.db"
 )
 if app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgres://"):
     app.config["SQLALCHEMY_DATABASE_URI"] = app.config["SQLALCHEMY_DATABASE_URI"].replace(
-        "postgres://", "postgresql://", 1
+        "postgres://", "postgresql+psycopg://", 1
+    )
+elif app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgresql://"):
+    app.config["SQLALCHEMY_DATABASE_URI"] = app.config["SQLALCHEMY_DATABASE_URI"].replace(
+        "postgresql://", "postgresql+psycopg://", 1
     )
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
@@ -296,7 +303,18 @@ def customer_balances():
 def init_db():
     """Create tables and add sample products/customers if the database is empty."""
     db.create_all()
-    # Product records are provided by the existing sample_product_dataset table.
+    seed_file = Path(__file__).with_name("product_seed.csv")
+    if seed_file.exists() and Product.query.count() == 0:
+        with seed_file.open(newline="", encoding="utf-8") as csv_file:
+            for row in csv.DictReader(csv_file):
+                db.session.add(Product(
+                    product_id=row["product_id"],
+                    product_name=row["product_name"],
+                    category=row["category"],
+                    unit_price=Decimal(row["unit_price"]),
+                    quantity_sold=int(row["quantity_sold"]),
+                    total_sales=Decimal(row["total_sales"])
+                ))
     if Customer.query.count() == 0:
         db.session.add_all([
             Customer(name="Sample Customer One", phone="09XXXXXXXXX", credit_limit=Decimal("3000.00")),
