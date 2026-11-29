@@ -45,9 +45,9 @@ The repository root contains a `render.yaml` Blueprint for a Python web service 
 2. In Render, choose **New → Blueprint** and connect this repository.
 3. Select the `fix/bakeboss-deployment` branch while reviewing this change, or merge the branch into `main` first and select `main`.
 4. Review the web service and PostgreSQL resources, then apply the Blueprint. Render supplies `DATABASE_URL` and generates `SECRET_KEY`; no database password or secret is stored in GitHub.
-5. The web service runs the idempotent database initializer before Gunicorn starts. It creates the tables and seeds the 60 dummy products and two dummy customers only when the product table is empty.
-6. Open the web service's Shell and create the three login accounts using the commands above. Use unique passwords and do not share them in chat or commit them to GitHub.
-7. Open the service URL and sign in.
+5. During Blueprint setup, Render asks for the three bootstrap password values. Enter separate, strong passwords in those secure fields; they are stored as service environment variables, not in GitHub.
+6. The web service runs the database initializer before Gunicorn starts. It creates the tables, seeds the 60 dummy products and two dummy customers when empty, and creates the three initial accounts if their bootstrap passwords are supplied.
+7. Open the service URL and sign in with usernames `owner`, `cashier`, or `baker` and the passwords you supplied. After the first successful deploy, you can remove the three bootstrap password variables from the service settings; the created accounts remain in PostgreSQL.
 
 The first deployment creates a new empty database. The seeded products are dummy data for demonstration, not actual bakery records. Review Render's current service and database pricing, availability, and data-retention limits before choosing a plan.
 
