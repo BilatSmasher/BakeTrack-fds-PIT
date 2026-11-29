@@ -151,6 +151,11 @@ def money(value):
         raise ValueError("Enter a valid non-negative amount.")
 
 
+@app.route("/health")
+def health():
+    return jsonify(status="ok")
+
+
 @app.route("/")
 def index():
     if current_user.is_authenticated:
