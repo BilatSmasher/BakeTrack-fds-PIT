@@ -15,6 +15,8 @@ from functools import wraps
 app = Flask(__name__, template_folder="templates", static_folder="static")
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
 if not app.config["SECRET_KEY"]:
+    if os.environ.get("APP_ENV") == "production":
+        raise RuntimeError("SECRET_KEY must be configured in production.")
     app.config["SECRET_KEY"] = "local-development-only-change-this"
 
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
