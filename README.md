@@ -10,9 +10,9 @@ The project focuses on database architecture, entity relationships, and business
 
 ## 2. Project Documentation
 
-- Documentation: [Insert Documentation Link]
+- Documentation: [https://docs.google.com/document/d/1UCjUOr6Apdw6ndW9bRrYMNf0o_IApAJG1vmGAHEaxEI/edit?usp=drivesdk]
 - GitHub Repository: [Insert Repository Link]
-- Live Website: [Insert Deployment Link]
+- Live Website: [https://bakeboss.onrender.com/]
 
 ## 3. Features
 
