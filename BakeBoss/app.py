@@ -327,6 +327,16 @@ def init_db():
             Customer(name="Sample Customer One", phone="09XXXXXXXXX", credit_limit=Decimal("3000.00")),
             Customer(name="Sample Customer Two", phone="09XXXXXXXXX", credit_limit=Decimal("1500.00")),
         ])
+    bootstrap_accounts = [
+        ("owner", "Owner / Inventory Manager", os.environ.get("BOOTSTRAP_OWNER_PASSWORD")),
+        ("cashier", "Cashier", os.environ.get("BOOTSTRAP_CASHIER_PASSWORD")),
+        ("baker", "Master Baker", os.environ.get("BOOTSTRAP_BAKER_PASSWORD")),
+    ]
+    for username, role, password in bootstrap_accounts:
+        if password and not User.query.filter_by(username=username).first():
+            user = User(username=username, role=role)
+            user.set_password(password)
+            db.session.add(user)
     db.session.commit()
     click.echo("Database initialized. Sample records use dummy data.")
 
