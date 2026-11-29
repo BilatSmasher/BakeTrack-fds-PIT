@@ -158,6 +158,7 @@ BakeTrack/
 │       └── sales.js
 │
 └── create_table.sql
+```
 
 ## 8. Important Notes and Limitations
 
