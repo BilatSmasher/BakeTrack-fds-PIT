@@ -4,6 +4,13 @@
   <div><div class="sub">Record walk-in and on-call orders, and review sales transactions.</div></div>
   {% if can_record %}<button class="btn primary" onclick="openSaleForm()">＋ Record sale</button>{% endif %}
 </div>
+{% if inventory_alert_items %}
+<section class="alert-panel sales-alert">
+  <div class="alert-title">⚠ Inventory alerts <span class="tag low">{{ inventory_alert_count }} item{{ '' if inventory_alert_count == 1 else 's' }} need attention</span></div>
+  <div class="alert-list">{% for item in inventory_alert_items[:4] %}<div><strong>{{ item.item_name }}</strong><span>{{ item.quantity_on_hand }} {{ item.unit }} remaining</span><b class="tag {{ 'out' if item.stock_status == 'Out of stock' else 'low' }}">{{ item.stock_status }}</b></div>{% endfor %}</div>
+  <a class="alert-link" href="{{ url_for('inventory') }}">Review inventory alerts →</a>
+</section>
+{% endif %}
 <div class="grid">
   <div class="stat"><div class="stat-top">Recorded transactions</div><div class="stat-value">{{ sales|length }}</div><div class="stat-foot">Latest 100 records</div></div>
   <div class="stat"><div class="stat-top">Walk-in orders</div><div class="stat-value">{{ sales|selectattr('order_type','equalto','Walk-in')|list|length }}</div><div class="stat-foot">In-person orders</div></div>
