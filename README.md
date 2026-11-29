@@ -10,9 +10,9 @@ The project focuses on database architecture, entity relationships, and business
 
 ## 2. Project Documentation
 
-- **Documentation:** [Insert Documentation Link]
-- **GitHub Repository:** [Insert Repository Link]
-- **Live Website:** [Insert Deployment Link]
+- Documentation: [Insert Documentation Link]
+- GitHub Repository: [Insert Repository Link]
+- Live Website: [Insert Deployment Link]
 
 ## 3. Features
 
@@ -195,13 +195,13 @@ Replace the sample names and contributions with your actual group members.
 
 ## 11. Project Information
 
-**Project Title:** BakeTrack: A Sales, Inventory, and Credit Management System for BakeBoss Bakeshop
+Project Title: BakeTrack: A Sales, Inventory, and Credit Management System for BakeBoss Bakeshop
 
-**Institution:** University of Science and Technology of Southern Philippines (USTP)
+Institution: University of Science and Technology of Southern Philippines (USTP)
 
-**Course:** Fundamentals of Database
+Course: Fundamentals of Database
 
-**Section:** CS2B
+Section: CS2B
 
 ---
 
