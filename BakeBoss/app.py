@@ -11,11 +11,12 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from functools import wraps
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "change-this-before-deployment")
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
+if not app.config["SECRET_Key"]:
+    raise RuntimeError("SECRET_KEY ENVRONMENT IS REQUIRED")    
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
     "DATABASE_URL", "sqlite:///bakeboss.db"
 )
-# Render and some PostgreSQL providers still supply the legacy postgres:// scheme.
 if app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgres://"):
     app.config["SQLALCHEMY_DATABASE_URI"] = app.config["SQLALCHEMY_DATABASE_URI"].replace(
         "postgres://", "postgresql://", 1
@@ -360,7 +361,6 @@ def add_customer(name, credit_limit, phone):
     db.session.add(customer)
     db.session.commit()
     click.echo(f"Added customer {name}.")
-
 
 if __name__ == "__main__":
     app.run(debug=True)
