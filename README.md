@@ -1,69 +1,45 @@
-# BakeTrack: A Sales, Inventory, and Credit Management System for BakeBoss Bakeshop
+# BakeBoss Sales Module — PostgreSQL
 
-BakeTrack is a database-driven application designed to help BakeBoss Bakeshop manage its daily business operations. It focuses on organizing sales transactions, monitoring inventory, managing customer credit records, and maintaining transaction history.
+## Connect the supplied product dataset
 
-## Project Documentation 
-[View Project Files](https://drive.google.com/drive/folders/1BLiWt2R2RIiXmoU4lj-urmeOXAST7KFm)
+1. In PostgreSQL, create your database.
+2. Run your provided `CREATE TABLE sample_product_dataset` statement and all 60 `INSERT` rows.
+3. Run `postgresql_sales_schema.sql` in the same database. It creates the application login, customer, sale, sale-item, and credit-payment tables. It does not replace your product table.
+4. Install dependencies: `pip install -r requirements.txt`.
+5. Set `DATABASE_URL` to your PostgreSQL connection string. Example:
 
-## Project Documentation 
-[View Project Tracker](https://github.com/users/BilatSmasher/projects/2)
+   `postgresql+psycopg://USERNAME:PASSWORD@HOST:5432/DATABASE_NAME`
 
+6. Set `SECRET_KEY` to a long random value.
+7. Initialize the app's remaining tables and sample dummy customers:
 
-## How to Run Locally
-1. Install Python 3.9+.
-2. Install Flask: `pip install flask`
-3. From this folder run: `python app.py`
-4. Open `http://127.0.0.1:5000`
+   `flask --app app init-db`
 
-## Project Overview
-CS214 - Finals Performance Innovative Task
+8. Create accounts (the CLI securely prompts for each password):
 
-BakeTrack: A Sales, Inventory, and Credit Management System for BakeBoss Bakeshop
+   `flask --app app create-user owner "Owner / Inventory Manager"`
 
-BakeTrack is a database-driven application designed to help BakeBoss Bakeshop manage its daily business operations. It focuses on organizing sales transactions, monitoring inventory, managing customer credit records, and maintaining transaction history.
+   `flask --app app create-user cashier Cashier`
 
-## Technology Stack
+   `flask --app app create-user baker "Master Baker"`
 
-- Programming Language: [Python]
-- Frontend: [ HTML and CSS ]
-- Database: [MySQL]
-- Development Tool: [Visual Studio Code]
+9. Start the server: `flask --app app run`.
 
-## Why We Chose This Stack
-We selected these technologies because they are accessible to our group members and suitable for developing a database-driven application. Python handles the application's logic, while HTML and CSS provide the user interface.
+## Product table connection
 
-## Group Members
+The app reads `product_id`, `product_name`, `category`, and `unit_price` directly from your existing `sample_product_dataset` table. The product ID is a string (for example `B001` or `S001`), not an integer.
 
-| Name | Role |
-|---|---|
-| Naldo, Ella | Backend Lead/Repository Moderator |
-| Balabag, Ashly | Documentation Lead |
-| Casano, Kazandra| Design Documentor|
-| Salcedo, Kelly | Frontend Lead |
-| Sastrellas, Nicole | Database lead/Tester |
+When a sale is recorded, the app adds the sold quantity and line total to the product's existing `quantity_sold` and `total_sales` aggregate values. These columns in your supplied dataset are historical starting totals, not stock-on-hand quantities.
 
-## System Features
-- Sales Management: Records and monitors sales transactions.
-- Inventory Management: Tracks available products and stock quantities.
-- Credit Management: Organized customer credit records and balances.
-- Dashboard: Provides an overview of business operations.
-- Transaction History: Maintains records of previous transactions.
+## Sales features
 
-## Project Structure
-- `app.py` — Flask application and page routes
-- `templates/base.html` — shared layout/navigation/modal shell
-- `templates/dashboard.html` — dashboard page
-- `templates/credit.html` — credit page
-- `templates/history.html` — transaction history page
-- `templates/inventory.html` — inventory page
-- `templates/sales.html` — sales / POS page
-- `static/style.css` — extracted stylesheet
-- `static/app.js` — shared client-side interactions and demo data
-  
+- Walk-in and on-call orders.
+- Multiple products per sale, quantities, unit prices and line totals.
+- Cash and credit payment types.
+- Credit sales require a registered customer and are checked against their credit limit.
+- Customer balance is calculated as total credit sales minus recorded credit payments; it is not stored as a balance field.
+- Owner / Inventory Manager and Cashier can record sales. Master Baker has view access.
 
-## Project Purpose
-This project is developed as part of the CS214 Finals Performance Innovative Task. Its primary purpose is to demonstrate database design, application development, and the use of information systems in managing business operations.
+## Important
 
-## Interview Documentation 
-[View Project Documentation](https://docs.google.com/document/d/1v_pvavENVLfkbmE6KV-b_u7hsmG-dN1P/edit?usp=drivesdk&ouid=116231665277509215954&rtpof=true&sd=true)
-
+The 60 sample products in your SQL are sample data. They are not stock quantities. The provided table has `quantity_sold`, not an inventory-on-hand field, so this version does not deduct stock. Use a separate stock column/table if you later need inventory tracking. Do not commit database passwords, secret keys, `.env`, or real customer data to GitHub.
