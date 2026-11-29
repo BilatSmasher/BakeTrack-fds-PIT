@@ -1,0 +1,9 @@
+CREATE TABLE IF NOT EXISTS inventory_item (
+    id SERIAL PRIMARY KEY,
+    item_name VARCHAR(120) NOT NULL UNIQUE,
+    category VARCHAR(60) NOT NULL DEFAULT 'Ingredients',
+    quantity_on_hand NUMERIC(12, 3) NOT NULL DEFAULT 0,
+    unit VARCHAR(20) NOT NULL DEFAULT 'pcs',
+    reorder_level NUMERIC(12, 3) NOT NULL DEFAULT 0,
+    updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
