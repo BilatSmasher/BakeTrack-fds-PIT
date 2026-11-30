@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="en">
 <head>
@@ -8,31 +9,141 @@
 </head>
 <body>
 <div class="app">
+
 <aside class="sidebar">
-  <div class="brand"><div class="brand-name">Bake<span>Boss</span></div><button class="round" id="themeBtn" title="Toggle theme">☼</button></div>
+
+  <div class="brand">
+    <div class="brand-name">Bake<span>Boss</span></div>
+    <button class="round" id="themeBtn" title="Toggle theme">☼</button>
+  </div>
+
   <nav class="nav">
+
     <div class="nav-label">Workspace</div>
-    <a class="active" href="{{ url_for('sales') }}">Sales</a>
+
+    <a href="{{ url_for('dashboard') }}"
+       class="{% if request.endpoint == 'dashboard' %}active{% endif %}">
+        Dashboard
+    </a>
+
+    <a href="{{ url_for('pos') }}"
+       class="{% if request.endpoint == 'pos' %}active{% endif %}">
+        Quick POS
+    </a>
+
+    <a href="{{ url_for('sales') }}"
+       class="{% if request.endpoint == 'sales' %}active{% endif %}">
+        Sales
+    </a>
+
+    <a href="{{ url_for('orders') }}"
+       class="{% if request.endpoint == 'orders' %}active{% endif %}">
+        Orders
+    </a>
+
     <div class="nav-label">Management</div>
-    <span class="nav-static">Products &amp; customers are managed through the database setup commands.</span>
+
+    <a href="{{ url_for('inventory') }}"
+       class="{% if request.endpoint == 'inventory' %}active{% endif %}">
+       Inventory
+    </a>
+
+    <a href="{{ url_for('ingredients') }}"
+       class="{% if request.endpoint == 'ingredients' %}active{% endif %}">
+        Ingredients
+    </a>
+
+    <a href="{{ url_for('products_page') }}"
+       class="{% if request.endpoint == 'products_page' %}active{% endif %}">
+        Products
+    </a>
+
+    <a href="{{ url_for('suppliers') }}"
+       class="{% if request.endpoint == 'suppliers' %}active{% endif %}">
+        Suppliers
+    </a>
+
+    <a href="{{ url_for('calendar') }}"
+       class="{% if request.endpoint == 'calendar' %}active{% endif %}">
+        Calendar
+    </a>
+
+    <div class="nav-label">Insights</div>
+
+    <a href="{{ url_for('reports') }}"
+       class="{% if request.endpoint == 'reports' %}active{% endif %}">
+        Reports
+    </a>
+
+    <div class="nav-label">Account</div>
+
+    <a href="{{ url_for('settings') }}"
+       class="{% if request.endpoint == 'settings' %}active{% endif %}">
+        Settings
+    </a>
+
   </nav>
-  <div class="user"><div class="avatar">{{ current_user.username[:2]|upper }}</div><div><strong>{{ current_user.username }}</strong><small>{{ current_user.role }}</small></div></div>
-</aside>
-<main class="main">
-  <div class="topbar">
-    <div><div class="crumb">BakeBoss / <span>Sales</span></div><h1 class="page-title">Sales</h1></div>
-    <div class="top-actions">
-      <button class="icon-btn" onclick="location.reload()" title="Refresh" aria-label="Refresh">⟳</button>
-      <form method="post" action="{{ url_for('logout') }}"><button class="btn" type="submit">Log out</button></form>
+
+  <div class="user">
+    <div class="avatar">{{ current_user.username[:2]|upper }}</div>
+    <div>
+      <strong>{{ current_user.username }}</strong>
+      <small>{{ current_user.role }}</small>
     </div>
   </div>
+
+</aside>
+
+<main class="main">
+
+  {% set page_title = {
+    'dashboard': 'Dashboard',
+    'pos': 'Quick POS',
+    'sales': 'Sales',
+    'orders': 'Orders',
+    'inventory': 'Inventory',
+    'ingredients': 'Ingredients',
+    'products_page': 'Products',
+    'suppliers': 'Suppliers',
+    'calendar': 'Calendar',
+    'reports': 'Reports',
+    'settings': 'Settings'
+  }.get(request.endpoint, 'BakeBoss') %}
+
+  <div class="topbar">
+
+    <div>
+      <div class="crumb">BakeBoss / <span>{{ page_title }}</span></div>
+      <h1 class="page-title">{{ page_title }}</h1>
+    </div>
+
+    <div class="top-actions">
+      <button class="icon-btn"
+              onclick="location.reload()"
+              title="Refresh"
+              aria-label="Refresh">⟳</button>
+
+      <form method="post" action="{{ url_for('logout') }}">
+        <button class="btn" type="submit">Log out</button>
+      </form>
+    </div>
+
+  </div>
+
   {% with messages = get_flashed_messages(with_categories=true) %}
-    {% for category, message in messages %}<div class="notice">{{ message }}</div>{% endfor %}
+    {% for category, message in messages %}
+      <div class="notice">{{ message }}</div>
+    {% endfor %}
   {% endwith %}
+
   {% block content %}{% endblock %}
+
 </main>
 </div>
+
 <div class="toast" id="toast"></div>
+
 <script src="{{ url_for('static', filename='js/sales.js') }}"></script>
+
 </body>
 </html>
