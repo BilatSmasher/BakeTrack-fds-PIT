@@ -1,12 +1,119 @@
-{% extends "base.html" %}{% block content %}
-<div class="toolbar"><div><div class="sub">A quick overview of your bakery operations.</div></div><a class="btn primary" href="{{ url_for('pos') }}">＋ Open POS</a></div>
-<div class="grid">
-<div class="stat"><div class="stat-top">Today's sales</div><div class="stat-value">₱{{ '%.2f'|format(today_sales|float) }}</div><div class="stat-foot">Recorded today</div></div>
-<div class="stat"><div class="stat-top">Total transactions</div><div class="stat-value">{{ sales_count }}</div><div class="stat-foot">All recorded sales</div></div>
-<div class="stat"><div class="stat-top">Products</div><div class="stat-value">{{ product_count }}</div><div class="stat-foot">Product catalog</div></div>
-<div class="stat"><div class="stat-top">Inventory alerts</div><div class="stat-value">{{ low_items|length }}</div><div class="stat-foot">Low or out of stock</div></div>
+
+{% extends "base.html" %}
+
+{% block content %}
+
+<div class="toolbar">
+  <div>
+    <div class="sub">A quick overview of your bakery operations.</div>
+  </div>
+
+  <a class="btn primary" href="{{ url_for('pos') }}">
+    ＋ Open POS
+  </a>
 </div>
-<div class="two-col"><section class="panel"><div class="panel-head"><h3>Recent sales</h3><a href="{{ url_for('sales') }}">View all</a></div><div class="table-scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Payment</th></tr></thead><tbody>{% for sale in recent_sales %}<tr><td>{{ sale.order_number }}</td><td>{{ sale.customer_name or '—' }}</td><td>₱{{ '%.2f'|format(sale.total|float) }}</td><td>{{ sale.payment_method }}</td></tr>{% else %}<tr><td colspan="4" class="empty">No sales yet.</td></tr>{% endfor %}</tbody></table></div></section>
-<section class="panel"><div class="panel-head"><h3>Stock alerts</h3><a href="{{ url_for('inventory') }}">Manage inventory</a></div><div class="panel-body">{% for item in low_items %}<p><b>{{ item.item_name }}</b> <span class="tag low">{{ item.stock_status }}</span><br><small class="muted">{{ item.quantity_on_hand }} {{ item.unit }} remaining</small></p>{% else %}<p class="muted">No stock alerts at the moment.</p>{% endfor %}</div></section></div>
-<div class="panel"><div class="panel-head"><h3>Quick access</h3></div><div class="panel-body quick-grid"><a class="quick-link" href="{{ url_for('pos') }}">POS <small>Record a sale</small></a><a class="quick-link" href="{{ url_for('inventory') }}">Inventory <small>Stock levels and alerts</small></a><a class="quick-link" href="{{ url_for('ingredients') }}">Ingredients <small>Ingredient stock</small></a><a class="quick-link" href="{{ url_for('reports') }}">Reports <small>Sales summary</small></a></div></div>
+
+<div class="grid">
+
+  <div class="stat">
+    <div class="stat-top">Today's sales</div>
+    <div class="stat-value">
+      ₱{{ '%.2f'|format(today_sales|float) }}
+    </div>
+    <div class="stat-foot">Recorded today</div>
+  </div>
+
+  <div class="stat">
+    <div class="stat-top">Total transactions</div>
+    <div class="stat-value">{{ sales_count }}</div>
+    <div class="stat-foot">All recorded sales</div>
+  </div>
+
+  <div class="stat">
+    <div class="stat-top">Products</div>
+    <div class="stat-value">{{ product_count }}</div>
+    <div class="stat-foot">Product catalog</div>
+  </div>
+
+  <div class="stat">
+    <div class="stat-top">Inventory alerts</div>
+    <div class="stat-value">{{ low_items|length }}</div>
+    <div class="stat-foot">Low or out of stock</div>
+  </div>
+
+</div>
+
+<div class="two-col">
+
+  <section class="panel">
+
+    <div class="panel-head">
+      <h3>Recent sales</h3>
+      <a href="{{ url_for('sales') }}">View all</a>
+    </div>
+
+    <div class="table-scroll">
+      <table>
+
+        <thead>
+          <tr>
+            <th>Order</th>
+            <th>Customer</th>
+            <th>Total</th>
+            <th>Payment</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {% for sale in recent_sales %}
+          <tr>
+            <td>{{ sale.order_number }}</td>
+            <td>{{ sale.customer_name or '—' }}</td>
+            <td>₱{{ '%.2f'|format(sale.total|float) }}</td>
+            <td>{{ sale.payment_method }}</td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="4" class="empty">No sales yet.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+
+      </table>
+    </div>
+
+  </section>
+
+  <section class="panel">
+
+    <div class="panel-head">
+      <h3>Stock alerts</h3>
+      <a href="{{ url_for('inventory') }}">Manage inventory</a>
+    </div>
+
+    <div class="panel-body">
+
+      {% for item in low_items %}
+
+      <p>
+        <b>{{ item.item_name }}</b>
+        <span class="tag low">{{ item.stock_status }}</span>
+        <br>
+        <small class="muted">
+          {{ item.quantity_on_hand }} {{ item.unit }} remaining
+        </small>
+      </p>
+
+      {% else %}
+
+      <p class="muted">No stock alerts at the moment.</p>
+
+      {% endfor %}
+
+    </div>
+
+  </section>
+
+</div>
+
 {% endblock %}
