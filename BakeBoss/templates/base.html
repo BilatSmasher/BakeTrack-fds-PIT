@@ -24,13 +24,7 @@
        class="{% if request.endpoint == 'dashboard' %}active{% endif %}">
         Dashboard
     </a>
-
-    <a href="{{ url_for('pos') }}"
-       class="{% if request.endpoint == 'pos' %}active{% endif %}">
-        Quick POS
-    </a>
-
-    <a href="{{ url_for('sales') }}"
+<a href="{{ url_for('sales') }}"
        class="{% if request.endpoint == 'sales' %}active{% endif %}">
         Sales
     </a>
