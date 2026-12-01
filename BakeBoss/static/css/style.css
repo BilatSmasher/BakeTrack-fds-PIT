@@ -88,3 +88,224 @@
     display: none;
   }
 }
+
+/* Settings page layout */
+.settings-panel {
+    width: 100%;
+    max-width: 760px;
+    box-sizing: border-box;
+    margin-bottom: 24px;
+}
+
+.settings-panel .panel-head {
+    padding: 18px 20px;
+}
+
+.settings-panel .panel-body {
+    padding: 22px;
+    box-sizing: border-box;
+}
+
+.settings-panel p {
+    line-height: 1.6;
+    overflow-wrap: break-word;
+    margin-bottom: 16px;
+}
+
+.settings-panel label {
+    display: block;
+    width: 100%;
+    margin-bottom: 14px;
+    font-weight: 600;
+    font-size: 13px;
+}
+
+.settings-panel input,
+.settings-panel select,
+.settings-panel textarea {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    margin-top: 7px;
+}
+
+.settings-panel button {
+    margin-top: 8px;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 18px 20px;
+}
+
+.brand-name {
+    font-size: 20px;
+    font-weight: 800;
+}
+
+/* Smaller screens */
+@media (max-width: 768px) {
+    .settings-panel {
+        max-width: 100%;
+    }
+
+    .settings-panel .panel-body {
+        padding: 16px;
+    }
+
+    .settings-panel input,
+    .settings-panel select {
+        font-size: 14px;
+    }
+}
+
+/* Settings page layout */
+.settings-panel {
+    width: 100%;
+    max-width: 760px;
+    box-sizing: border-box;
+    margin-bottom: 24px;
+}
+
+.settings-panel .panel-head {
+    padding: 18px 20px;
+}
+
+.settings-panel .panel-body {
+    padding: 22px;
+    box-sizing: border-box;
+}
+
+.settings-panel p {
+    line-height: 1.6;
+    overflow-wrap: break-word;
+    margin-bottom: 16px;
+}
+
+.settings-panel label {
+    display: block;
+    width: 100%;
+    margin-bottom: 14px;
+    font-weight: 600;
+    font-size: 13px;
+}
+
+.settings-panel input,
+.settings-panel select,
+.settings-panel textarea {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    margin-top: 7px;
+}
+
+.settings-panel button {
+    margin-top: 8px;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 18px 20px;
+}
+
+.brand-name {
+    font-size: 20px;
+    font-weight: 800;
+}
+
+/* Smaller screens */
+@media (max-width: 768px) {
+    .settings-panel {
+        max-width: 100%;
+    }
+
+    .settings-panel .panel-body {
+        padding: 16px;
+    }
+
+    .settings-panel input,
+    .settings-panel select {
+        font-size: 14px;
+    }
+}
+
+.settings-panel {
+    width: 100%;
+    max-width: 760px;
+    box-sizing: border-box;
+    margin-bottom: 24px;
+}
+
+.settings-panel .panel-head {
+    padding: 18px 20px;
+}
+
+.settings-panel .panel-body {
+    padding: 22px;
+    box-sizing: border-box;
+}
+
+.settings-panel p {
+    line-height: 1.6;
+    overflow-wrap: break-word;
+    margin-bottom: 16px;
+}
+
+.settings-panel label {
+    display: block;
+    width: 100%;
+    margin-bottom: 14px;
+    font-weight: 600;
+    font-size: 13px;
+}
+
+.settings-panel input,
+.settings-panel select,
+.settings-panel textarea {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    margin-top: 7px;
+}
+
+.settings-panel button {
+    margin-top: 8px;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 18px 20px;
+}
+
+.brand-name {
+    font-size: 20px;
+    font-weight: 800;
+}
+
+/* Smaller screens */
+@media (max-width: 768px) {
+    .settings-panel {
+        max-width: 100%;
+    }
+
+    .settings-panel .panel-body {
+        padding: 16px;
+    }
+
+    .settings-panel input,
+    .settings-panel select {
+        font-size: 14px;
+    }
+}
