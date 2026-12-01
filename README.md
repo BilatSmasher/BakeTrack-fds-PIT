@@ -186,11 +186,11 @@ Never upload database passwords, secret keys, or other sensitive credentials to 
 
 | Member | Contribution |
 |---|---|
-| Naldo, Ella(BilatSmasher)| Project Leader / Backend Development Lead |
-| Sastrellas, Nichole(choledewberry) | Database Design/ Testing and Evaluation |
-| Salcedo, Kelly(CuriousCardinal) | Frontend Development Lead|
-| Balabag, Ashley(ashlybalabag5-cyber) | Documentation/Paper Lead|
-| Casano, Kazandra(kilimce) | Design Documentor |
+| Naldo, Ella (BilatSmasher)| Project Leader / Backend Development Lead |
+| Sastrellas, Nichole (choledewberry) | Database Design/ Testing and Evaluation |
+| Salcedo, Kelly (CuriousCardinal) | Frontend Development Lead|
+| Balabag, Ashley (ashlybalabag5-cyber) | Documentation/Paper Lead|
+| Casano, Kazandra (kilimce) | Design Documentor |
 
 Replace the sample names and contributions with your actual group members.
 
