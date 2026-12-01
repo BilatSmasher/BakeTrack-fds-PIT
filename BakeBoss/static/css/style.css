@@ -89,7 +89,7 @@
   }
 }
 
-/* Settings page layout */
+
 .settings-panel {
     width: 100%;
     max-width: 760px;
@@ -221,7 +221,7 @@
     font-weight: 800;
 }
 
-/* Smaller screens */
+
 @media (max-width: 768px) {
     .settings-panel {
         max-width: 100%;
@@ -294,7 +294,7 @@
     font-weight: 800;
 }
 
-/* Smaller screens */
+
 @media (max-width: 768px) {
     .settings-panel {
         max-width: 100%;
@@ -312,7 +312,7 @@
 
 
 
-/* Inventory, Suppliers and Calendar layout improvements */
+
 .inventory-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
