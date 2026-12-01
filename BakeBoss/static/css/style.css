@@ -147,8 +147,8 @@
     font-weight: 800;
 }
 
-/* Smaller screens */
-@media (max-width: 768px) {
+
+@media (max-width: 800px) {
     .settings-panel {
         max-width: 100%;
     }
@@ -163,7 +163,7 @@
     }
 }
 
-/* Settings page layout */
+
 .settings-panel {
     width: 100%;
     max-width: 760px;
