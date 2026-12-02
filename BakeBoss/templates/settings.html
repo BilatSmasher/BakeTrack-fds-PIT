@@ -34,6 +34,7 @@
         </div>
 
         <form method="post" class="settings-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
             <label for="current_password">
                 Current Password
