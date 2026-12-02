@@ -15,18 +15,11 @@ The system provides a centralized platform for managing bakery operations, inclu
 
 ## Group Members and Roles
 
-| Code Team |
-|---|
 | GitHub Username | Group Member Name | Role / Contribution |
 |---|---|---|
 | BilatSmasher | Naldo, Ella Lois O. | Backend Lead/Repo Moderator |
 | CuriousCardinal | Salcedo, Kelly G. | Frontend Lead |
 | choledewberry | Sastrellas, Mary Nichole | Database Lead |
-|---|
-| Document Team |
-|---|
-| GitHub Username | Group Member Name | Role / Contribution |
-|---|---|---|
 | kilimce | Casano, Kazandra Louie M. | Design Documentor/Tester|
 | ashlybalabag5-cyber | Balabag, Ashly M. | Paper Lead |
 
