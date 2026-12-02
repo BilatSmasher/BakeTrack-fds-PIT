@@ -1,920 +1,687 @@
-import os
-import csv
-from pathlib import Path
-from datetime import datetime, timedelta, time
-from zoneinfo import ZoneInfo
-import secrets
-from decimal import Decimal, InvalidOperation 
-
-import click
-from flask import Flask, flash, jsonify, redirect, render_template, request, url_for, session, abort
-from flask_login import LoginManager, UserMixin, current_user, login_required, login_user, logout_user
-from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import func
-from werkzeug.security import check_password_hash, generate_password_hash
-from functools import wraps
-
-app = Flask(__name__, template_folder="templates", static_folder="static")
-app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
-if not app.config["SECRET_KEY"]:
-    if os.environ.get("APP_ENV") == "production":
-        raise RuntimeError("SECRET_KEY must be configured in production.")
-    raise RuntimeError("SECRET_KEY must be set in the environment before starting BakeBoss.")
-
-app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
-    "DATABASE_URL", "sqlite:///bakeboss.db"
-)
-if app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgres://"):
-    app.config["SQLALCHEMY_DATABASE_URI"] = app.config["SQLALCHEMY_DATABASE_URI"].replace(
-        "postgres://", "postgresql+psycopg://", 1
-    )
-elif app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgresql://"):
-    app.config["SQLALCHEMY_DATABASE_URI"] = app.config["SQLALCHEMY_DATABASE_URI"].replace(
-        "postgresql://", "postgresql+psycopg://", 1
-    )
-app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
-app.config["SESSION_COOKIE_HTTPONLY"] = True
-app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-app.config["SESSION_COOKIE_SECURE"] = os.environ.get("APP_ENV") == "production"
-PH_TZ = ZoneInfo("Asia/Manila")
-
-@app.before_request
-def csrf_protection():
-    if request.method == "POST":
-        token = request.headers.get("X-CSRFToken") or request.form.get("csrf_token")
-        expected = session.get("csrf_token")
-        if not token or not expected or not secrets.compare_digest(str(token), str(expected)):
-            abort(400, description="Form security token expired. Refresh and try again.")
-
-@app.context_processor
-def csrf_context():
-    if "csrf_token" not in session:
-        session["csrf_token"] = secrets.token_urlsafe(32)
-    return {"csrf_token": session["csrf_token"]}
-
-def ph_today_bounds():
-    local_start = datetime.combine(datetime.now(PH_TZ).date(), time.min, tzinfo=PH_TZ)
-    local_end = local_start + timedelta(days=1)
-    utc = ZoneInfo("UTC")
-    return local_start.astimezone(utc).replace(tzinfo=None), local_end.astimezone(utc).replace(tzinfo=None)
-
-
-db = SQLAlchemy(app)
-login_manager = LoginManager(app)
-login_manager.login_view = "login"
-login_manager.login_message = "Please log in to continue."
-
-
-class User(UserMixin, db.Model):
-    __tablename__ = "app_user"
-    id = db.Column(db.Integer, primary_key=True)
-    username = db.Column(db.String(80), unique=True, nullable=False)
-    password_hash = db.Column(db.String(255), nullable=False)
-    role = db.Column(db.String(40), nullable=False)
-
-    def set_password(self, password):
-        self.password_hash = generate_password_hash(password)
-
-    def check_password(self, password):
-        return check_password_hash(self.password_hash, password)
-
-
-class Product(db.Model):
-    __tablename__ = "sample_product_dataset"
-
-    product_id = db.Column(db.String(10), primary_key=True)
-    product_name = db.Column(db.String(100), nullable=False)
-    category = db.Column(db.String(50), nullable=False)
-    unit_price = db.Column(db.Numeric(10, 2), nullable=False)
-    quantity_sold = db.Column(db.Integer, nullable=False, default=0)
-    total_sales = db.Column(db.Numeric(10, 2), nullable=False, default=0)
-
-
-class Customer(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(120), nullable=False)
-    phone = db.Column(db.String(40))
-    credit_limit = db.Column(db.Numeric(10, 2), nullable=False, default=0)
-
-
-class Sale(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    order_number = db.Column(db.String(30), unique=True, nullable=False)
-    order_type = db.Column(db.String(20), nullable=False)  # Walk-in / On-call
-    customer_id = db.Column(db.Integer, db.ForeignKey("customer.id"))
-    customer_name = db.Column(db.String(120))
-    contact_number = db.Column(db.String(40))
-    payment_method = db.Column(db.String(10), nullable=False)  # Cash / Credit
-    total = db.Column(db.Numeric(10, 2), nullable=False)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
-    created_by = db.Column(db.Integer, db.ForeignKey("app_user.id"), nullable=False)
-    customer = db.relationship("Customer", backref="sales")
-    creator = db.relationship("User")
-
-
-class SaleItem(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    sale_id = db.Column(db.Integer, db.ForeignKey("sale.id"), nullable=False)
-    product_id = db.Column(db.String(10), db.ForeignKey("sample_product_dataset.product_id"), nullable=False)
-    product_name = db.Column(db.String(120), nullable=False)
-    quantity = db.Column(db.Integer, nullable=False)
-    unit_price = db.Column(db.Numeric(10, 2), nullable=False)
-    line_total = db.Column(db.Numeric(10, 2), nullable=False)
-    sale = db.relationship("Sale", backref=db.backref("items", cascade="all, delete-orphan"))
-    product = db.relationship("Product")
-
-
-class CreditPayment(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    customer_id = db.Column(db.Integer, db.ForeignKey("customer.id"), nullable=False)
-    amount = db.Column(db.Numeric(10, 2), nullable=False)
-    note = db.Column(db.String(255))
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
-    created_by = db.Column(db.Integer, db.ForeignKey("app_user.id"), nullable=False)
-    customer = db.relationship("Customer", backref="credit_payments")
-
-
-class InventoryItem(db.Model):
-    __tablename__ = "inventory_item"
-    id = db.Column(db.Integer, primary_key=True)
-    item_name = db.Column(db.String(120), nullable=False, unique=True)
-    category = db.Column(db.String(60), nullable=False, default="Ingredients")
-    quantity_on_hand = db.Column(db.Numeric(12, 3), nullable=False, default=0)
-    unit = db.Column(db.String(20), nullable=False, default="pcs")
-    reorder_level = db.Column(db.Numeric(12, 3), nullable=False, default=0)
-    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
-
-    @property
-    def stock_status(self):
-        quantity = Decimal(str(self.quantity_on_hand))
-        threshold = Decimal(str(self.reorder_level))
-        if quantity <= 0:
-            return "Out of stock"
-        if quantity <= threshold:
-            return "Low stock"
-        return "In stock"
-
-
-class Supplier(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(120), nullable=False, unique=True)
-    contact_person = db.Column(db.String(120), default="")
-    phone = db.Column(db.String(40), default="")
-    email = db.Column(db.String(120), default="")
-    supplies = db.Column(db.String(180), default="")
-
-
-class CalendarEvent(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    title = db.Column(db.String(140), nullable=False)
-    event_date = db.Column(db.Date, nullable=False)
-    event_type = db.Column(db.String(40), default="General")
-    notes = db.Column(db.String(255), default="")
-
-
-
-class InventoryMovement(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    item_id = db.Column(db.Integer, db.ForeignKey("inventory_item.id"), nullable=False)
-    movement_type = db.Column(db.String(30), nullable=False)
-    quantity = db.Column(db.Numeric(12, 3), nullable=False)
-    note = db.Column(db.String(255), default="")
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
-    created_by = db.Column(db.Integer, db.ForeignKey("app_user.id"), nullable=False)
-    item = db.relationship("InventoryItem")
-    user = db.relationship("User")
-
-class SaleStatus(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    sale_id = db.Column(db.Integer, db.ForeignKey("sale.id"), unique=True, nullable=False)
-    status = db.Column(db.String(20), nullable=False, default="Active")
-    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
-    updated_by = db.Column(db.Integer, db.ForeignKey("app_user.id"), nullable=False)
-
-class SaleAudit(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    sale_id = db.Column(db.Integer, db.ForeignKey("sale.id"), nullable=False)
-    action = db.Column(db.String(30), nullable=False)
-    details = db.Column(db.Text, nullable=False)
-    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
-    created_by = db.Column(db.Integer, db.ForeignKey("app_user.id"), nullable=False)
-
-class LoginAttempt(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    username = db.Column(db.String(80), nullable=False)
-    ip_address = db.Column(db.String(64), nullable=False)
-    failures = db.Column(db.Integer, nullable=False, default=0)
-    locked_until = db.Column(db.DateTime)
-
-def sale_active(sale):
-    state = SaleStatus.query.filter_by(sale_id=sale.id).first()
-    return not state or state.status == "Active"
-
-@login_manager.user_loader
-def load_user(user_id):
-    return db.session.get(User, int(user_id))
-
-
-def roles_required(*allowed_roles):
-    def decorator(view):
-        @wraps(view)
-        @login_required
-        def wrapped(*args, **kwargs):
-            if current_user.role not in allowed_roles:
-                if request.path.startswith("/api/"):
-                    return jsonify(error="You do not have permission to do that."), 403
-                flash("Your account does not have permission to access that page.", "error")
-                return redirect(url_for("dashboard"))
-            return view(*args, **kwargs)
-        return wrapped
-    return decorator
-
-
-SALES_ROLES = ("Owner / Inventory Manager", "Cashier")
-ALL_ROLES = ("Owner / Inventory Manager", "Cashier", "Master Baker")
-
-
-def customer_balance(customer_id):
-    credit_sales = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(
-        Sale.customer_id == customer_id, Sale.payment_method == "Credit"
-    ).scalar()
-    payments = db.session.query(func.coalesce(func.sum(CreditPayment.amount), 0)).filter(
-        CreditPayment.customer_id == customer_id
-    ).scalar()
-    return Decimal(str(credit_sales)) - Decimal(str(payments))
-
-app.jinja_env.globals["customer_balance"] = customer_balance
-
-
-@app.context_processor
-def inject_inventory_alerts():
-    if not current_user.is_authenticated:
-        return {"inventory_alert_count": 0, "inventory_alert_items": []}
-    try:
-        rows = InventoryItem.query.order_by(InventoryItem.item_name).all()
-        alerts = [item for item in rows if item.stock_status != "In stock"]
-        return {"inventory_alert_count": len(alerts), "inventory_alert_items": alerts}
-    except Exception:
-        return {"inventory_alert_count": 0, "inventory_alert_items": []}
-
-
-def money(value):
-    try:
-        amount = Decimal(str(value))
-        if amount < 0:
-            raise ValueError
-        return amount.quantize(Decimal("0.01"))
-    except (InvalidOperation, ValueError):
-        raise ValueError("Enter a valid non-negative amount.")
-
-
-@app.route("/health")
-def health():
-    return jsonify(status="ok")
-
-
-@app.route("/")
-def index():
-    if current_user.is_authenticated:
-        return redirect(url_for("dashboard"))
-    return redirect(url_for("login"))
-
-
-@app.route("/login", methods=["GET", "POST"])
-def login():
-    if current_user.is_authenticated:
-        return redirect(url_for("dashboard"))
-    if request.method == "POST":
-        username = request.form.get("username", "").strip()
-        password = request.form.get("password", "")
-        ip = request.remote_addr or "unknown"
-        attempt = LoginAttempt.query.filter_by(username=username, ip_address=ip).first()
-        now = datetime.utcnow()
-        if attempt and attempt.locked_until and attempt.locked_until > now:
-            flash("Too many failed attempts. Try again in 15 minutes.", "error")
-            return render_template("login.html"), 429
-        user = User.query.filter_by(username=username).first()
-        if user and user.check_password(password):
-            if attempt:
-                db.session.delete(attempt)
-                db.session.commit()
-            login_user(user)
-            return redirect(url_for("dashboard"))
-        if not attempt:
-            attempt = LoginAttempt(username=username, ip_address=ip, failures=0)
-            db.session.add(attempt)
-        attempt.failures += 1
-        if attempt.failures >= 5:
-            attempt.failures = 0
-            attempt.locked_until = now + timedelta(minutes=15)
-        db.session.commit()
-        flash("Incorrect username or password.", "error")
-    return render_template("login.html")
-
-
-@app.route("/logout", methods=["POST"])
-@login_required
-def logout():
-    logout_user()
-    return redirect(url_for("login"))
-
-
-@app.route("/dashboard")
-@roles_required(*ALL_ROLES)
-def dashboard():
-    day_start, day_end = ph_today_bounds()
-    today_sales = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(
-        Sale.created_at >= day_start, Sale.created_at < day_end
-    ).scalar()
-    recent_sales = Sale.query.order_by(Sale.created_at.desc()).limit(6).all()
-    low_items = [x for x in InventoryItem.query.all() if x.stock_status != "In stock"]
-    return render_template("dashboard.html", today_sales=today_sales, sales_count=Sale.query.count(),
-        product_count=Product.query.count(), low_items=low_items, recent_sales=recent_sales,
-        inventory_count=InventoryItem.query.count())
-
-
-@app.route("/pos")
-@roles_required(*ALL_ROLES)
-def pos():
-    return redirect(url_for("dashboard"))
-
-
-@app.route("/orders")
-@roles_required(*ALL_ROLES)
-def orders():
-    rows = Sale.query.order_by(Sale.created_at.desc()).limit(100).all()
-    return render_template("module_table.html", title="Orders", subtitle="Walk-in and on-call orders recorded through POS.", rows=rows, module="orders")
-
-
-
-@app.route("/ingredients")
-@roles_required(*ALL_ROLES)
-def ingredients():
-    rows = InventoryItem.query.filter(func.lower(InventoryItem.category).like("%ingredient%")).order_by(InventoryItem.item_name).all()
-    return render_template("module_table.html", title="Ingredients", subtitle="Track baking ingredients, quantities, units, and reorder thresholds.", rows=rows, module="ingredients", can_manage=current_user.role == "Owner / Inventory Manager")
-
-
-@app.route("/suppliers", methods=["GET", "POST"])
-@roles_required(*ALL_ROLES)
-def suppliers():
-    if request.method == "POST":
-        if current_user.role != "Owner / Inventory Manager":
-            flash("Only the Owner / Inventory Manager can manage suppliers.", "error")
-            return redirect(url_for("suppliers"))
-        name = request.form.get("name", "").strip()
-        if not name:
-            flash("Supplier name is required.", "error")
-        elif Supplier.query.filter_by(name=name).first():
-            flash("That supplier already exists.", "error")
-        else:
-            db.session.add(Supplier(name=name, contact_person=request.form.get("contact_person", "").strip(),
-                phone=request.form.get("phone", "").strip(), email=request.form.get("email", "").strip(),
-                supplies=request.form.get("supplies", "").strip()))
-            db.session.commit()
-            flash("Supplier added.", "success")
-        return redirect(url_for("suppliers"))
-    return render_template("module_table.html", title="Suppliers", subtitle="Maintain bakery supplier contacts and supplied items.", rows=Supplier.query.order_by(Supplier.name).all(), module="suppliers", can_manage=current_user.role == "Owner / Inventory Manager")
-
-
-@app.route("/calendar", methods=["GET", "POST"])
-@roles_required(*ALL_ROLES)
-def calendar():
-    if request.method == "POST":
-        if current_user.role != "Owner / Inventory Manager":
-            abort(403)
-        try:
-            event_date = datetime.strptime(request.form.get("event_date", ""), "%Y-%m-%d").date()
-            title = request.form.get("title", "").strip()
-            if not title:
-                raise ValueError
-            db.session.add(CalendarEvent(title=title, event_date=event_date,
-                event_type=request.form.get("event_type", "General"), notes=request.form.get("notes", "").strip()))
-            db.session.commit()
-            flash("Calendar event saved.", "success")
-        except ValueError:
-            db.session.rollback()
-            flash("Enter a valid event title and date.", "error")
-        return redirect(url_for("calendar"))
-    events = CalendarEvent.query.order_by(CalendarEvent.event_date).all()
-    return render_template("module_table.html", title="Calendar", subtitle="Plan deliveries, inventory counts, production, and order deadlines.", rows=events, module="calendar", can_manage=current_user.role == "Owner / Inventory Manager")
-
-
-@app.route("/reports")
-@roles_required(*ALL_ROLES)
-def reports():
-    sales_rows = [x for x in Sale.query.order_by(Sale.created_at.desc()).all() if sale_active(x)]
-    day_start, day_end = ph_today_bounds()
-    today_rows = [x for x in sales_rows if day_start <= x.created_at < day_end]
-    today_total = sum((Decimal(str(x.total)) for x in today_rows), Decimal("0.00"))
-    today_cash = sum((Decimal(str(x.total)) for x in today_rows if x.payment_method == "Cash"), Decimal("0.00"))
-    today_credit = sum((Decimal(str(x.total)) for x in today_rows if x.payment_method == "Credit"), Decimal("0.00"))
-    total = sum((Decimal(str(x.total)) for x in sales_rows), Decimal("0.00"))
-    cash = sum((Decimal(str(x.total)) for x in sales_rows if x.payment_method == "Cash"), Decimal("0.00"))
-    credit = sum((Decimal(str(x.total)) for x in sales_rows if x.payment_method == "Credit"), Decimal("0.00"))
-    return render_template("reports.html", sales_rows=sales_rows, total=total, cash=cash, credit=credit,
-        today_rows=today_rows, today_total=today_total, today_cash=today_cash, today_credit=today_credit)
-
-
-@app.route("/settings", methods=["GET", "POST"])
-@roles_required(*ALL_ROLES)
-def settings():
-    if request.method == "POST":
-        old = request.form.get("current_password", "")
-        new = request.form.get("new_password", "")
-        if not current_user.check_password(old):
-            flash("Current password is incorrect.", "error")
-        elif len(new) < 8:
-            flash("New password must be at least 8 characters.", "error")
-        else:
-            current_user.set_password(new)
-            db.session.commit()
-            flash("Password updated.", "success")
-        return redirect(url_for("settings"))
-    return render_template("settings.html")
-
-
-@app.route("/sales")
-@roles_required(*ALL_ROLES)
-def sales():
-    sales_rows = [x for x in Sale.query.order_by(Sale.created_at.desc()).limit(100).all() if sale_active(x)]
-    products = Product.query.order_by(Product.product_name).all()
-    customers = Customer.query.order_by(Customer.name).all()
-    customer_data = [
-        {"id": c.id, "name": c.name, "phone": c.phone or "",
-         "credit_limit": str(c.credit_limit), "balance": str(customer_balance(c.id))}
-        for c in customers
-    ]
-    return render_template(
-        "sales.html", sales=sales_rows, products=products, customers=customer_data,
-        can_record=current_user.role in SALES_ROLES,
-        can_manage=current_user.role == "Owner / Inventory Manager",
-        sale_audits=SaleAudit.query.order_by(SaleAudit.created_at.desc()).limit(50).all()
-    )
-
-
-@app.route("/inventory", methods=["GET", "POST"])
-@roles_required(*ALL_ROLES)
-def inventory():
-    if request.method == "POST":
-        if current_user.role != "Owner / Inventory Manager":
-            flash("Only the Owner / Inventory Manager can change inventory records.", "error")
-            return redirect(url_for("inventory"))
-        try:
-            name = request.form.get("item_name", "").strip()
-            category = request.form.get("category", "Ingredients").strip() or "Ingredients"
-            unit = request.form.get("unit", "pcs").strip() or "pcs"
-            quantity = Decimal(request.form.get("quantity_on_hand", "0"))
-            reorder = Decimal(request.form.get("reorder_level", "0"))
-            if not name or quantity < 0 or reorder < 0:
-                raise ValueError
-            item = InventoryItem.query.filter(func.lower(InventoryItem.item_name) == name.lower()).first()
-            if item:
-                old_qty = Decimal(str(item.quantity_on_hand))
-                item.category, item.unit = category, unit
-                item.quantity_on_hand, item.reorder_level = quantity, reorder
-                if quantity != old_qty:
-                    db.session.add(InventoryMovement(item=item, movement_type="Adjustment",
-                        quantity=quantity-old_qty, note="Manual inventory update", created_by=current_user.id))
-                flash("Inventory item updated.", "success")
-            else:
-                item = InventoryItem(item_name=name, category=category, unit=unit,
-                    quantity_on_hand=quantity, reorder_level=reorder)
-                db.session.add(item)
-                db.session.flush()
-                if quantity:
-                    db.session.add(InventoryMovement(item=item, movement_type="Opening stock",
-                        quantity=quantity, note="Initial stock", created_by=current_user.id))
-                flash("Inventory item added.", "success")
-            db.session.commit()
-        except (ValueError, InvalidOperation):
-            db.session.rollback()
-            flash("Enter a valid item name and non-negative stock quantities.", "error")
-        return redirect(url_for("inventory"))
-    items = InventoryItem.query.order_by(InventoryItem.item_name).all()
-    movements = InventoryMovement.query.order_by(InventoryMovement.created_at.desc()).limit(100).all()
-    return render_template("inventory.html", items=items, movements=movements,
-        can_manage=current_user.role == "Owner / Inventory Manager")
-
-
-@app.route("/inventory/<int:item_id>/adjust", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def adjust_inventory(item_id):
-    item = db.session.get(InventoryItem, item_id)
-    if not item:
-        flash("Inventory item not found.", "error")
-        return redirect(url_for("inventory"))
-    try:
-        quantity = Decimal(request.form.get("quantity_on_hand", ""))
-        reorder = Decimal(request.form.get("reorder_level", ""))
-        if quantity < 0 or reorder < 0:
-            raise ValueError
-        old_qty = Decimal(str(item.quantity_on_hand))
-        item.quantity_on_hand = quantity
-        item.reorder_level = reorder
-        item.updated_at = datetime.utcnow()
-        if quantity != old_qty:
-            db.session.add(InventoryMovement(item=item, movement_type="Adjustment",
-                quantity=quantity-old_qty, note="Manual stock adjustment", created_by=current_user.id))
-        db.session.commit()
-        flash("Stock quantity updated.", "success")
-    except (ValueError, InvalidOperation):
-        db.session.rollback()
-        flash("Enter valid non-negative quantities.", "error")
-    return redirect(url_for("inventory"))
-
-
-@app.route("/api/sales", methods=["POST"])
-@roles_required(*SALES_ROLES)
-def create_sale():
-    data = request.get_json(silent=True) or {}
-    try:
-        order_type = data.get("order_type")
-        payment_method = data.get("payment_method")
-        if order_type not in ("Walk-in", "On-call"):
-            raise ValueError("Choose Walk-in or On-call.")
-        if payment_method not in ("Cash", "Credit"):
-            raise ValueError("Choose Cash or Credit.")
-        customer_id = int(data["customer_id"]) if data.get("customer_id") else None
-        customer = db.session.get(Customer, customer_id) if customer_id else None
-        if customer_id and not customer:
-            raise ValueError("Selected customer was not found.")
-        customer_name = (data.get("customer_name") or (customer.name if customer else "")).strip()
-        contact = (data.get("contact_number") or (customer.phone if customer else "")).strip()
-        if payment_method == "Credit" and not customer:
-            raise ValueError("Credit sales must be assigned to a registered customer.")
-        raw_items = data.get("items") or []
-        if not raw_items:
-            raise ValueError("Add at least one product.")
-        items = []
-        total = Decimal("0.00")
-        for raw in raw_items:
-            product = db.session.get(Product, str(raw.get("product_id", "")))
-            quantity = int(raw.get("quantity", 0))
-            if not product:
-                raise ValueError("A selected product is unavailable.")
-            if quantity < 1 or quantity > 10000:
-                raise ValueError("Quantity must be at least 1.")
-            unit_price = Decimal(str(product.unit_price))
-            line_total = (unit_price * quantity).quantize(Decimal("0.01"))
-            items.append((product, quantity, unit_price, line_total))
-            total += line_total
-        total = total.quantize(Decimal("0.01"))
-        if payment_method == "Credit":
-            new_balance = customer_balance(customer.id) + total
-            if new_balance > Decimal(str(customer.credit_limit)):
-                raise ValueError(
-                    f"Credit limit exceeded. Current balance: ₱{customer_balance(customer.id):,.2f}; "
-                    f"limit: ₱{Decimal(str(customer.credit_limit)):,.2f}."
-                )
-        sale = Sale(
-            order_number=f"BB-{datetime.utcnow():%y%m%d%H%M%S%f}",
-            order_type=order_type, customer_id=customer.id if customer else None,
-            customer_name=customer_name or ("Walk-in customer" if order_type == "Walk-in" else "On-call customer"),
-            contact_number=contact, payment_method=payment_method, total=total,
-            created_by=current_user.id
-        )
-        for product, quantity, unit_price, line_total in items:
-            sale.items.append(SaleItem(
-                product_id=product.product_id, product_name=product.product_name,
-                quantity=quantity, unit_price=unit_price, line_total=line_total
-            ))
-            product.quantity_sold += quantity
-            product.total_sales = (
-                Decimal(str(product.total_sales)) + line_total
-            ).quantize(Decimal("0.01"))
-            finished = InventoryItem.query.filter(
-                func.lower(InventoryItem.item_name) == product.product_name.lower(),
-                func.lower(InventoryItem.category).like("%finished%")
-            ).with_for_update().first()
-            if finished:
-                if Decimal(str(finished.quantity_on_hand)) < quantity:
-                    raise ValueError(f"Insufficient finished-product stock for {product.product_name}.")
-                finished.quantity_on_hand = Decimal(str(finished.quantity_on_hand)) - quantity
-                db.session.add(InventoryMovement(item=finished, movement_type="Sale",
-                    quantity=Decimal(str(-quantity)), note=f"Sale {sale.order_number}", created_by=current_user.id))
-        db.session.add(sale)
-        db.session.commit()
-        return jsonify(message="Sale recorded.", sale_id=sale.id, order_number=sale.order_number), 201
-    except (ValueError, KeyError, TypeError, InvalidOperation) as exc:
-        db.session.rollback()
-        return jsonify(error=str(exc)), 400
-
-
-@app.route("/api/customers/<int:customer_id>/payment", methods=["POST"])
-@roles_required(*SALES_ROLES)
-def record_credit_payment(customer_id):
-    customer = db.session.get(Customer, customer_id)
-    if not customer:
-        return jsonify(error="Customer not found."), 404
-    data = request.get_json(silent=True) or {}
-    try:
-        amount = money(data.get("amount", ""))
-        balance = customer_balance(customer.id)
-        if amount <= 0:
-            raise ValueError("Payment must be greater than zero.")
-        if amount > balance:
-            raise ValueError("Payment cannot be greater than the current balance.")
-        payment = CreditPayment(
-            customer_id=customer.id, amount=amount,
-            note=(data.get("note") or "").strip(), created_by=current_user.id
-        )
-        db.session.add(payment)
-        db.session.commit()
-        return jsonify(message="Credit payment recorded.", balance=str(customer_balance(customer.id)))
-    except ValueError as exc:
-        db.session.rollback()
-        return jsonify(error=str(exc)), 400
-
-
-@app.route("/api/customers")
-@roles_required(*ALL_ROLES)
-def customer_balances():
-    rows = Customer.query.order_by(Customer.name).all()
-    return jsonify([
-        {"id": c.id, "name": c.name, "credit_limit": str(c.credit_limit),
-         "balance": str(customer_balance(c.id))}
-        for c in rows
-    ])
-
-
-
-@app.route("/customers", methods=["GET", "POST"])
-@roles_required("Owner / Inventory Manager")
-def customers_manage():
-    if request.method == "POST":
-        try:
-            name = request.form.get("name", "").strip()
-            limit = money(request.form.get("credit_limit", "0"))
-            if not name: raise ValueError("Customer name is required.")
-            db.session.add(Customer(name=name, phone=request.form.get("phone", "").strip(), credit_limit=limit))
-            db.session.commit()
-            flash("Customer added.", "success")
-        except ValueError as exc:
-            db.session.rollback()
-            flash(str(exc), "error")
-        return redirect(url_for("customers_manage"))
-    return render_template("module_table.html", title="Customers", subtitle="Manage customers and credit limits.",
-        rows=Customer.query.order_by(Customer.name).all(), module="customers", can_manage=True)
-
-@app.route("/customers/<int:customer_id>/update", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def update_customer(customer_id):
-    row = db.session.get(Customer, customer_id)
-    if not row: abort(404)
-    try:
-        row.name = request.form.get("name", "").strip()
-        row.phone = request.form.get("phone", "").strip()
-        row.credit_limit = money(request.form.get("credit_limit", ""))
-        if not row.name: raise ValueError("Customer name is required.")
-        db.session.commit()
-        flash("Customer updated.", "success")
-    except ValueError as exc:
-        db.session.rollback()
-        flash(str(exc), "error")
-    return redirect(url_for("customers_manage"))
-
-@app.route("/customers/<int:customer_id>/delete", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def delete_customer(customer_id):
-    row = db.session.get(Customer, customer_id)
-    if not row: abort(404)
-    if row.sales or row.credit_payments:
-        flash("Customer has transaction history and cannot be deleted.", "error")
-    else:
-        db.session.delete(row); db.session.commit(); flash("Customer deleted.", "success")
-    return redirect(url_for("customers_manage"))
-
-@app.route("/products", methods=["GET", "POST"])
-@roles_required("Owner / Inventory Manager")
-def products_page():
-    if request.method == "POST":
-        try:
-            pid = request.form.get("product_id", "").strip()
-            name = request.form.get("product_name", "").strip()
-            category = request.form.get("category", "").strip()
-            price = money(request.form.get("unit_price", ""))
-            if not pid or not name or not category: raise ValueError("Complete all product fields.")
-            row = db.session.get(Product, pid)
-            if row:
-                row.product_name, row.category, row.unit_price = name, category, price
-            else:
-                db.session.add(Product(product_id=pid, product_name=name, category=category,
-                    unit_price=price, quantity_sold=0, total_sales=0))
-            db.session.commit(); flash("Product saved.", "success")
-        except ValueError as exc:
-            db.session.rollback(); flash(str(exc), "error")
-        return redirect(url_for("products_page"))
-    return render_template("module_table.html", title="Products", subtitle="Manage bakery products and prices.",
-        rows=Product.query.order_by(Product.product_name).all(), module="products", can_manage=True)
-
-@app.route("/products/<product_id>/delete", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def delete_product(product_id):
-    row = db.session.get(Product, product_id)
-    if not row: abort(404)
-    if SaleItem.query.filter_by(product_id=product_id).first():
-        flash("Product is linked to sales history and cannot be deleted.", "error")
-    else:
-        db.session.delete(row); db.session.commit(); flash("Product deleted.", "success")
-    return redirect(url_for("products_page"))
-
-@app.route("/calendar/<int:event_id>/update", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def update_calendar_event(event_id):
-    row = db.session.get(CalendarEvent, event_id)
-    if not row: abort(404)
-    try:
-        row.title = request.form.get("title", "").strip()
-        row.event_date = datetime.strptime(request.form.get("event_date", ""), "%Y-%m-%d").date()
-        row.event_type = request.form.get("event_type", "General")
-        row.notes = request.form.get("notes", "").strip()
-        if not row.title: raise ValueError
-        db.session.commit(); flash("Calendar event updated.", "success")
-    except ValueError:
-        db.session.rollback(); flash("Enter a valid event title and date.", "error")
-    return redirect(url_for("calendar"))
-
-@app.route("/calendar/<int:event_id>/delete", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def delete_calendar_event(event_id):
-    row = db.session.get(CalendarEvent, event_id)
-    if not row: abort(404)
-    db.session.delete(row); db.session.commit(); flash("Calendar event deleted.", "success")
-    return redirect(url_for("calendar"))
-
-@app.route("/suppliers/<int:supplier_id>/update", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def update_supplier(supplier_id):
-    row = db.session.get(Supplier, supplier_id)
-    if not row: abort(404)
-    row.name = request.form.get("name", "").strip()
-    row.contact_person = request.form.get("contact_person", "").strip()
-    row.phone = request.form.get("phone", "").strip()
-    row.email = request.form.get("email", "").strip()
-    row.supplies = request.form.get("supplies", "").strip()
-    if not row.name: flash("Supplier name is required.", "error")
-    else: db.session.commit(); flash("Supplier updated.", "success")
-    return redirect(url_for("suppliers"))
-
-@app.route("/suppliers/<int:supplier_id>/delete", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def delete_supplier(supplier_id):
-    row = db.session.get(Supplier, supplier_id)
-    if not row: abort(404)
-    db.session.delete(row); db.session.commit(); flash("Supplier deleted.", "success")
-    return redirect(url_for("suppliers"))
-
-@app.route("/inventory/<int:item_id>/delivery", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def receive_delivery(item_id):
-    row = db.session.get(InventoryItem, item_id)
-    if not row: abort(404)
-    try:
-        qty = Decimal(request.form.get("quantity", ""))
-        if qty <= 0: raise ValueError
-        row.quantity_on_hand = Decimal(str(row.quantity_on_hand)) + qty
-        db.session.add(InventoryMovement(item=row, movement_type="Delivery", quantity=qty,
-            note=request.form.get("note", "").strip() or "Stock delivery", created_by=current_user.id))
-        db.session.commit(); flash("Delivery added to stock.", "success")
-    except (ValueError, InvalidOperation):
-        db.session.rollback(); flash("Enter a delivery quantity greater than zero.", "error")
-    return redirect(url_for("inventory"))
-
-@app.route("/inventory/<int:item_id>/delete", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def delete_inventory_item(item_id):
-    row = db.session.get(InventoryItem, item_id)
-    if not row: abort(404)
-    InventoryMovement.query.filter_by(item_id=row.id).delete()
-    db.session.delete(row); db.session.commit(); flash("Inventory item deleted.", "success")
-    return redirect(url_for("inventory"))
-
-@app.route("/sales/<int:sale_id>/cancel", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def cancel_sale(sale_id):
-    sale = db.session.get(Sale, sale_id)
-    if not sale or not sale_active(sale): abort(404)
-    db.session.add(SaleStatus(sale_id=sale.id, status="Cancelled", updated_by=current_user.id))
-    db.session.add(SaleAudit(sale_id=sale.id, action="Cancelled",
-        details="Original sale retained; marked cancelled by authorized user.", created_by=current_user.id))
-    for line in sale.items:
-        stock = InventoryItem.query.filter(func.lower(InventoryItem.item_name) == line.product_name.lower(),
-            func.lower(InventoryItem.category).like("%finished%")).first()
-        if stock:
-            stock.quantity_on_hand = Decimal(str(stock.quantity_on_hand)) + line.quantity
-            db.session.add(InventoryMovement(item=stock, movement_type="Sale reversal",
-                quantity=Decimal(str(line.quantity)), note=f"Cancelled {sale.order_number}", created_by=current_user.id))
-    db.session.commit(); flash("Sale cancelled and retained in the audit history.", "success")
-    return redirect(url_for("sales"))
-
-@app.route("/sales/<int:sale_id>/edit", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def edit_sale(sale_id):
-    sale = db.session.get(Sale, sale_id)
-    if not sale or not sale_active(sale): abort(404)
-    # This version permits correcting the customer/order metadata and total only.
-    before = f"customer={sale.customer_name}; order_type={sale.order_type}; payment={sale.payment_method}; total={sale.total}"
-    sale.customer_name = request.form.get("customer_name", "").strip() or sale.customer_name
-    order_type = request.form.get("order_type", sale.order_type)
-    payment = request.form.get("payment_method", sale.payment_method)
-    if order_type not in ("Walk-in", "On-call") or payment not in ("Cash", "Credit"):
-        abort(400)
-    sale.order_type, sale.payment_method = order_type, payment
-    after = f"customer={sale.customer_name}; order_type={sale.order_type}; payment={sale.payment_method}; total={sale.total}"
-    db.session.add(SaleAudit(sale_id=sale.id, action="Edited", details=f"Before: {before} | After: {after}", created_by=current_user.id))
-    db.session.commit(); flash("Sale details updated and change recorded.", "success")
-    return redirect(url_for("sales"))
-
-@app.cli.command("init-db")
-def init_db():
-    """Create tables and add sample products/customers if the database is empty."""
-    db.create_all()
-    seed_file = Path(__file__).with_name("product_seed.csv")
-    if seed_file.exists() and Product.query.count() == 0:
-        with seed_file.open(newline="", encoding="utf-8") as csv_file:
-            for row in csv.DictReader(csv_file):
-                db.session.add(Product(
-                    product_id=row["product_id"],
-                    product_name=row["product_name"],
-                    category=row["category"],
-                    unit_price=Decimal(row["unit_price"]),
-                    quantity_sold=int(row["quantity_sold"]),
-                    total_sales=Decimal(row["total_sales"])
-                ))
-    if Customer.query.count() == 0:
-        db.session.add_all([
-            Customer(name="Sample Customer One", phone="09XXXXXXXXX", credit_limit=Decimal("3000.00")),
-            Customer(name="Sample Customer Two", phone="09XXXXXXXXX", credit_limit=Decimal("1500.00")),
-        ])
-    bootstrap_accounts = [
-        ("owner", "Owner / Inventory Manager", os.environ.get("BOOTSTRAP_OWNER_PASSWORD")),
-        ("cashier", "Cashier", os.environ.get("BOOTSTRAP_CASHIER_PASSWORD")),
-        ("baker", "Master Baker", os.environ.get("BOOTSTRAP_BAKER_PASSWORD")),
-    ]
-    for username, role, password in bootstrap_accounts:
-        if password and not User.query.filter_by(username=username).first():
-            user = User(username=username, role=role)
-            user.set_password(password)
-            db.session.add(user)
-    db.session.commit()
-    click.echo("Database initialized. Sample records use dummy data.")
-
-
-@app.cli.command("create-user")
-@click.argument("username")
-@click.argument("role", type=click.Choice(ALL_ROLES))
-@click.password_option()
-def create_user(username, role, password):
-    """Create a login account; passwords are stored as secure hashes."""
-    if User.query.filter_by(username=username).first():
-        raise click.ClickException("That username already exists.")
-    user = User(username=username, role=role)
-    user.set_password(password)
-    db.session.add(user)
-    db.session.commit()
-    click.echo(f"Created {role} account: {username}")
-
-
-@app.cli.command("add-product")
-@click.argument("product_id")
-@click.argument("name")
-@click.argument("category")
-@click.argument("price")
-def add_product(product_id, name, category, price):
-    """Add or update a product in sample_product_dataset."""
-    try:
-        amount = money(price)
-    except ValueError as exc:
-        raise click.ClickException(str(exc))
-    product = db.session.get(Product, product_id)
-    if product is None:
-        product = Product(
-            product_id=product_id, product_name=name, category=category,
-            unit_price=amount, quantity_sold=0, total_sales=Decimal("0.00")
-        )
-        db.session.add(product)
-    else:
-        product.product_name = name
-        product.category = category
-        product.unit_price = amount
-    db.session.commit()
-    click.echo(f"Saved product {product_id}: {name} at ₱{amount}.")
-
-
-@app.cli.command("add-customer")
-@click.argument("name")
-@click.argument("credit_limit")
-@click.option("--phone", default="")
-def add_customer(name, credit_limit, phone):
-    """Add a customer with a credit limit."""
-    try:
-        limit = money(credit_limit)
-    except ValueError as exc:
-        raise click.ClickException(str(exc))
-    customer = Customer(name=name, phone=phone, credit_limit=limit)
-    db.session.add(customer)
-    db.session.commit()
-    click.echo(f"Added customer {name}.")
-
-if __name__ == "__main__":
-    app.run(debug=True)
+
+{% extends "base.html" %}
+
+{% block content %}
+
+<style>
+.sales-page {
+    color: #344054;
+}
+
+.sales-page .page-heading {
+    margin-bottom: 22px;
+}
+
+.sales-page .page-heading h1 {
+    color: #344563;
+    font-size: 25px;
+    margin: 0 0 6px;
+}
+
+.sales-page .page-heading p {
+    color: #7b8494;
+    margin: 0;
+}
+
+.sales-card {
+    background: #fff;
+    border: 1px solid #e8e5e0;
+    border-radius: 12px;
+    padding: 22px;
+    margin-bottom: 22px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.035);
+}
+
+.sales-card h2 {
+    color: #493b30;
+    font-size: 18px;
+    margin: 0 0 18px;
+}
+
+.sales-page label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 7px;
+    color: #554638;
+}
+
+.sales-page input,
+.sales-page select {
+    width: 100%;
+    min-height: 40px;
+    padding: 9px 11px;
+    border: 1px solid #ddd7cf;
+    border-radius: 7px;
+    background: #fff;
+    color: #344054;
+    box-sizing: border-box;
+}
+
+.sales-page input:focus,
+.sales-page select:focus {
+    outline: none;
+    border-color: #7189ae;
+    box-shadow: 0 0 0 2px rgba(113,137,174,.12);
+}
+
+.sales-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0,1fr));
+    gap: 16px;
+    margin-bottom: 17px;
+}
+
+.sales-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.sales-page table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 600px;
+}
+
+.sales-page th {
+    background: #f5f2ed;
+    color: #554638;
+    font-size: 12px;
+    text-align: left;
+    padding: 12px;
+    white-space: nowrap;
+}
+
+.sales-page td {
+    padding: 12px;
+    border-bottom: 1px solid #eeeae5;
+    font-size: 13px;
+    vertical-align: middle;
+}
+
+.sales-page .btn {
+    border: 0;
+    border-radius: 7px;
+    padding: 10px 16px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 13px;
+    text-decoration: none;
+    display: inline-block;
+}
+
+.sales-page .btn-primary {
+    background: #526d96;
+    color: white;
+}
+
+.sales-page .btn-primary:hover {
+    background: #405a81;
+}
+
+.sales-page .btn-secondary {
+    background: #eee5dc;
+    color: #59432f;
+}
+
+.sales-page .btn-danger {
+    background: #f9e6e3;
+    color: #a13c32;
+}
+
+.sales-page .btn-small {
+    padding: 7px 10px;
+    font-size: 12px;
+    margin: 2px;
+}
+
+.sales-page .total-display {
+    text-align: right;
+    font-size: 21px;
+    font-weight: 750;
+    color: #55412f;
+    margin: 18px 0;
+}
+
+.sales-page .line-actions {
+    margin-top: 12px;
+}
+
+.sales-page .status-active {
+    color: #31734b;
+    font-weight: 700;
+}
+
+.sales-page .empty-message {
+    text-align: center;
+    padding: 25px;
+    color: #89909b;
+}
+
+.sales-page .form-message {
+    margin-top: 12px;
+    font-size: 13px;
+}
+
+.sales-page .sale-edit-form {
+    display: grid;
+    gap: 10px;
+    min-width: 220px;
+}
+
+.sales-page .sale-edit-form input,
+.sales-page .sale-edit-form select {
+    min-width: 130px;
+}
+
+@media(max-width:650px) {
+    .sales-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .sales-card {
+        padding: 15px;
+    }
+
+    .sales-page .page-heading h1 {
+        font-size: 21px;
+    }
+}
+</style>
+
+<div class="sales-page">
+
+    <div class="page-heading">
+        <h1>Sales Management</h1>
+        <p>Record transactions, manage orders, and review sales history.</p>
+    </div>
+
+    {% if can_record %}
+
+    <section class="sales-card">
+
+        <h2>New Sale</h2>
+
+        <div class="sales-grid">
+
+            <div>
+                <label for="orderType">Order Type</label>
+                <select id="orderType">
+                    <option value="Walk-in">Walk-in</option>
+                    <option value="On-call">On-call</option>
+                </select>
+            </div>
+
+            <div>
+                <label for="paymentMethod">Payment Method</label>
+                <select id="paymentMethod">
+                    <option value="Cash">Cash</option>
+                    <option value="Credit">Credit</option>
+                </select>
+            </div>
+
+            <div>
+                <label for="customerSelect">Registered Customer</label>
+                <select id="customerSelect">
+                    <option value="">Walk-in / Unregistered Customer</option>
+                    {% for customer in customers %}
+                    <option value="{{ customer.id }}">
+                        {{ customer.name }} — Balance: ₱{{ customer.balance }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label for="customerName">Customer Name</label>
+                <input id="customerName" type="text"
+                       placeholder="Enter customer name">
+            </div>
+
+            <div>
+                <label for="contactNumber">Contact Number</label>
+                <input id="contactNumber" type="text"
+                       placeholder="09XXXXXXXXX">
+            </div>
+
+        </div>
+
+        <h2>Products</h2>
+
+        <div class="sales-grid">
+
+            <div>
+                <label for="productSelect">Select Product</label>
+                <select id="productSelect">
+                    <option value="">Choose a product</option>
+                    {% for product in products %}
+                    <option value="{{ product.product_id }}"
+                            data-price="{{ product.unit_price }}">
+                        {{ product.product_name }} — ₱{{ product.unit_price }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label for="productQuantity">Quantity</label>
+                <input type="number" id="productQuantity"
+                       min="1" value="1">
+            </div>
+
+        </div>
+
+        <button type="button" class="btn btn-secondary"
+                id="addProductButton">
+            + Add Product
+        </button>
+
+        <div class="sales-table-wrap" style="margin-top:18px;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Unit Price</th>
+                        <th>Quantity</th>
+                        <th>Subtotal</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="cartItems">
+                    <tr>
+                        <td colspan="5" class="empty-message">
+                            No products added yet.
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="total-display">
+            Total: ₱<span id="saleTotal">0.00</span>
+        </div>
+
+        <button type="button" class="btn btn-primary"
+                id="saveSaleButton">
+            Save Sale
+        </button>
+
+        <p id="saleMessage" class="form-message"></p>
+
+    </section>
+
+    {% endif %}
+
+    <section class="sales-card">
+
+        <h2>Sales History</h2>
+
+        <div class="sales-table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Order Number</th>
+                        <th>Customer</th>
+                        <th>Order Type</th>
+                        <th>Payment</th>
+                        <th>Total</th>
+                        <th>Date</th>
+                        {% if can_manage %}
+                        <th>Actions</th>
+                        {% endif %}
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for sale in sales %}
+
+                    <tr>
+                        <td>{{ sale.order_number }}</td>
+                        <td>{{ sale.customer_name }}</td>
+                        <td>{{ sale.order_type }}</td>
+                        <td>{{ sale.payment_method }}</td>
+                        <td>₱{{ "%.2f"|format(sale.total|float) }}</td>
+                        <td>{{ sale.created_at.strftime('%b %d, %Y %I:%M %p') }}</td>
+
+                        {% if can_manage %}
+                        <td>
+
+                            <details>
+                                <summary style="cursor:pointer;color:#526d96;">
+                                    Edit Sale
+                                </summary>
+
+                                <form class="sale-edit-form"
+                                      method="POST"
+                                      action="{{ url_for('edit_sale', sale_id=sale.id) }}">
+
+                                    <input type="hidden" name="csrf_token"
+                                           value="{{ csrf_token }}">
+
+                                    <label>Customer Name</label>
+                                    <input name="customer_name"
+                                           value="{{ sale.customer_name }}"
+                                           required>
+
+                                    <label>Order Type</label>
+                                    <select name="order_type">
+                                        <option value="Walk-in"
+                                            {% if sale.order_type == 'Walk-in' %}selected{% endif %}>
+                                            Walk-in
+                                        </option>
+                                        <option value="On-call"
+                                            {% if sale.order_type == 'On-call' %}selected{% endif %}>
+                                            On-call
+                                        </option>
+                                    </select>
+
+                                    <label>Payment Method</label>
+                                    <select name="payment_method">
+                                        <option value="Cash"
+                                            {% if sale.payment_method == 'Cash' %}selected{% endif %}>
+                                            Cash
+                                        </option>
+                                        <option value="Credit"
+                                            {% if sale.payment_method == 'Credit' %}selected{% endif %}>
+                                            Credit
+                                        </option>
+                                    </select>
+
+                                    <label>Product Quantities</label>
+
+                                    {% for item in sale.items %}
+                                    <label>{{ item.product_name }}</label>
+                                    <input type="number"
+                                           name="qty_{{ item.id }}"
+                                           value="{{ item.quantity }}"
+                                           min="1" max="10000" required>
+                                    {% endfor %}
+
+                                    <button class="btn btn-primary btn-small"
+                                            type="submit">
+                                        Save Changes
+                                    </button>
+
+                                </form>
+                            </details>
+
+                            <form method="POST"
+                                  action="{{ url_for('cancel_sale', sale_id=sale.id) }}"
+                                  onsubmit="return confirm('Are you sure you want to cancel this sale?');"
+                                  style="display:inline-block;margin-top:8px;">
+
+                                <input type="hidden" name="csrf_token"
+                                       value="{{ csrf_token }}">
+
+                                <button type="submit"
+                                        class="btn btn-danger btn-small">
+                                    Cancel Sale
+                                </button>
+                            </form>
+
+                        </td>
+                        {% endif %}
+
+                    </tr>
+
+                    {% else %}
+
+                    <tr>
+                        <td colspan="{% if can_manage %}7{% else %}6{% endif %}"
+                            class="empty-message">
+                            No sales records available.
+                        </td>
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+            </table>
+        </div>
+
+    </section>
+
+    {% if can_manage %}
+
+    <section class="sales-card">
+        <h2>Sales Change History</h2>
+
+        <div class="sales-table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Sale ID</th>
+                        <th>Action</th>
+                        <th>Details</th>
+                        <th>Date</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for audit in sale_audits %}
+                    <tr>
+                        <td>{{ audit.sale_id }}</td>
+                        <td>{{ audit.action }}</td>
+                        <td>{{ audit.details }}</td>
+                        <td>{{ audit.created_at.strftime('%b %d, %Y %I:%M %p') }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="4" class="empty-message">
+                            No sales changes recorded.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    {% endif %}
+
+</div>
+
+<script>
+const csrfToken = {{ csrf_token|tojson }};
+
+let cart = [];
+
+const productSelect = document.getElementById("productSelect");
+const quantityInput = document.getElementById("productQuantity");
+const cartItems = document.getElementById("cartItems");
+const totalDisplay = document.getElementById("saleTotal");
+const message = document.getElementById("saleMessage");
+
+function money(value) {
+    return Number(value).toFixed(2);
+}
+
+function renderCart() {
+
+    cartItems.innerHTML = "";
+
+    if (cart.length === 0) {
+        cartItems.innerHTML = `
+            <tr>
+                <td colspan="5" class="empty-message">
+                    No products added yet.
+                </td>
+            </tr>
+        `;
+    }
+
+    let total = 0;
+
+    cart.forEach((item, index) => {
+
+        const subtotal = item.price * item.quantity;
+        total += subtotal;
+
+        const row = document.createElement("tr");
+
+        const nameCell = document.createElement("td");
+        nameCell.textContent = item.name;
+
+        const priceCell = document.createElement("td");
+        priceCell.textContent = "₱" + money(item.price);
+
+        const quantityCell = document.createElement("td");
+        quantityCell.textContent = item.quantity;
+
+        const subtotalCell = document.createElement("td");
+        subtotalCell.textContent = "₱" + money(subtotal);
+
+        const actionCell = document.createElement("td");
+        const removeButton = document.createElement("button");
+
+        removeButton.type = "button";
+        removeButton.className = "btn btn-danger btn-small";
+        removeButton.textContent = "Remove";
+
+        removeButton.addEventListener("click", () => {
+            cart.splice(index, 1);
+            renderCart();
+        });
+
+        actionCell.appendChild(removeButton);
+
+        row.append(
+            nameCell,
+            priceCell,
+            quantityCell,
+            subtotalCell,
+            actionCell
+        );
+
+        cartItems.appendChild(row);
+
+    });
+
+    totalDisplay.textContent = money(total);
+}
+
+document.getElementById("addProductButton")?.addEventListener("click", () => {
+
+    const option = productSelect.selectedOptions[0];
+    const quantity = parseInt(quantityInput.value, 10);
+
+    if (!option || !option.value) {
+        alert("Please select a product.");
+        return;
+    }
+
+    if (!Number.isInteger(quantity) || quantity < 1) {
+        alert("Enter a valid quantity.");
+        return;
+    }
+
+    const productId = option.value;
+    const existing = cart.find(item => item.product_id === productId);
+
+    if (existing) {
+        existing.quantity += quantity;
+    } else {
+        cart.push({
+            product_id: productId,
+            name: option.text.split(" — ")[0],
+            price: Number(option.dataset.price),
+            quantity: quantity
+        });
+    }
+
+    productSelect.value = "";
+    quantityInput.value = 1;
+
+    renderCart();
+});
+
+document.getElementById("saveSaleButton")?.addEventListener("click", async () => {
+
+    message.textContent = "";
+
+    if (cart.length === 0) {
+        message.textContent = "Please add at least one product.";
+        return;
+    }
+
+    const payment = document.getElementById("paymentMethod").value;
+    const customerId = document.getElementById("customerSelect").value;
+
+    if (payment === "Credit" && !customerId) {
+        message.textContent = "Credit sales require a registered customer.";
+        return;
+    }
+
+    const payload = {
+        order_type: document.getElementById("orderType").value,
+        payment_method: payment,
+        customer_id: customerId || null,
+        customer_name: document.getElementById("customerName").value,
+        contact_number: document.getElementById("contactNumber").value,
+        items: cart.map(item => ({
+            product_id: item.product_id,
+            quantity: item.quantity
+        }))
+    };
+
+    const button = document.getElementById("saveSaleButton");
+    button.disabled = true;
+    button.textContent = "Saving...";
+
+    try {
+
+        const response = await fetch("{{ url_for('create_sale') }}", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": csrfToken
+            },
+            body: JSON.stringify(payload)
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.error || "Unable to save sale.");
+        }
+
+        message.textContent =
+            "Sale successfully recorded! Order: " + result.order_number;
+
+        message.style.color = "#31734b";
+
+        cart = [];
+        renderCart();
+
+        setTimeout(() => location.reload(), 1200);
+
+    } catch (error) {
+
+        message.textContent = error.message;
+        message.style.color = "#b33b32";
+
+    } finally {
+
+        button.disabled = false;
+        button.textContent = "Save Sale";
+
+    }
+
+});
+
+document.getElementById("customerSelect")?.addEventListener("change", function() {
+
+    const selected = this.options[this.selectedIndex];
+
+    if (this.value) {
+        document.getElementById("customerName").value =
+            selected.text.split(" — ")[0].trim();
+    }
+
+});
+
+renderCart();
+</script>
+
+{% endblock %}
