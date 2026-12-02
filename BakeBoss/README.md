@@ -18,10 +18,16 @@ BakeBoss is a Flask bakery-management application using Flask-Login, Flask-SQLAl
 
 ```text
 BakeBoss/
-├── app.py
-├── product_seed.csv
-├── requirements.txt
-├── README.md
+├── DataSet/
+│   └── static/
+│       ├── css/
+│       ├── js/
+│       ├── templates/
+│       └── create_inventory_item.sql
+├── static/
+│   ├── css/
+│   ├── js/
+│   └── bakery-display.jpg
 ├── templates/
 │   ├── base.html
 │   ├── dashboard.html
@@ -31,11 +37,16 @@ BakeBoss/
 │   ├── reports.html
 │   ├── sales.html
 │   └── settings.html
-└── static/
-    ├── css/
-    │   └── style.css
-    └── js/
-        └── sales.js
+├── .gitignore
+├── README.md
+├── app.py
+├── postgresql_sales_schema.sql
+├── product_seed.csv
+├── requirements.txt
+├── README.md
+├── dataset
+└── render.yaml
+
 ```
 
 ## Clone the repository
