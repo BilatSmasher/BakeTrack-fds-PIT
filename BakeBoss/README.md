@@ -1,119 +1,109 @@
-# BakeBoss — Bakery Management System
+# BakeTrack | BakeBoss Bakery Management System
 
-BakeBoss is a Flask bakery-management application using Flask-Login, Flask-SQLAlchemy, and PostgreSQL. SQLite is supported for local development.
+BakeBoss is a Flask-based bakery management application for sales, products, customers, finished-product stock, ingredient inventory, supplier deliveries, and daily sales reporting. It supports SQLite for local development and PostgreSQL for deployment.
 
-## Included modules
-
-- Dashboard with Philippine-time daily sales and stock alerts
-- POS for walk-in/on-call sales, cash/credit payments, and multiple products
-- Sales history, item-quantity and order-detail editing, cancellation status, and audit history
-- Product and customer management, including customer credit limits
-- Inventory records, deliveries, adjustments, deletion, and stock movement history
-- Calendar event creation, editing, and deletion
-- Supplier creation, editing, and deletion
-- Reports with a daily summary based on Asia/Manila time and CSV export
-- Password settings and role-based access checks
-
-## Project structure
-
-```text
-BakeBoss/
-├── DataSet/
-│   └── static/
-│       ├── css/
-│       ├── js/
-│       ├── templates/
-│       └── create_inventory_item.sql
-├── static/
-│   ├── css/
-│   ├── js/
-│   └── bakery-display.jpg
-├── templates/
-│   ├── base.html
-│   ├── dashboard.html
-│   ├── inventory.html
-│   ├── login.html
-│   ├── module_table.html
-│   ├── reports.html
-│   ├── sales.html
-│   └── settings.html
-├── .gitignore
-├── README.md
-├── app.py
-├── postgresql_sales_schema.sql
-├── product_seed.csv
-├── requirements.txt
-├── README.md
-├── dataset
-└── render.yaml
-
-```
+## Requirements
+- Python 3.10 or newer
+- Git
+- SQLite (included with Python) or a PostgreSQL database
 
 ## Clone the repository
-
 ```bash
 git clone https://github.com/BilatSmasher/BakeTrack-fds-PIT.git
 cd BakeTrack-fds-PIT
 ```
 
-## Run locally
-
-Use Python 3.10 or newer.
-
-```bash
-python -m venv .venv
+## Local setup
+### Windows PowerShell
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+Open `.env` and replace `SECRET_KEY` and all bootstrap passwords with private values. Never commit `.env` to GitHub. Generate a secret with:
+```powershell
+py -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+Set the environment variables from `.env` in your terminal before starting the app. PowerShell does not automatically load `.env`; for a quick local session, set them directly:
+```powershell
+$env:SECRET_KEY = "paste-a-generated-secret-here"
+$env:DATABASE_URL = "sqlite:///bakeboss.db"
+$env:BOOTSTRAP_OWNER_PASSWORD = "choose-a-strong-owner-password"
+$env:BOOTSTRAP_CASHIER_PASSWORD = "choose-a-strong-cashier-password"
+$env:BOOTSTRAP_BAKER_PASSWORD = "choose-a-strong-baker-password"
 ```
 
-Activate the environment:
+Initialize the database and sample data:
+```powershell
+flask --app app init-db
+```
+Run the development server:
+```powershell
+flask --app app run --debug
+```
+Open http://127.0.0.1:5000.
 
-- Windows PowerShell: `.venv\\Scripts\\Activate.ps1`
-- macOS/Linux: `source .venv/bin/activate`
-
-Install dependencies:
-
+## Create accounts
+`init-db` creates the `owner`, `cashier`, and `baker` accounts only when their corresponding bootstrap password environment variables are set. For additional accounts:
 ```bash
-python -m pip install -r requirements.txt
+flask --app app create-user USERNAME "Owner / Inventory Manager"
+flask --app app create-user USERNAME Cashier
+flask --app app create-user USERNAME "Master Baker"
+```
+The command prompts for a password. Passwords are stored as secure hashes.
+
+## Project structure
+```text
+BakeBoss/
+├── app.py
+├── requirements.txt
+├── README.md
+├── .env.example
+├── .gitignore
+├── product_seed.csv
+├── templates/
+│   ├── base.html
+│   ├── login.html
+│   ├── dashboard.html
+│   ├── sales.html
+│   ├── inventory.html
+│   ├── products.html
+│   ├── customers.html
+│   ├── deliveries.html
+│   ├── reports.html
+│   ├── settings.html
+│   └── module_table.html
+└── static/
+    ├── css/style.css
+    └── js/sales.js
 ```
 
-Set a strong secret key before starting the app. Do not commit it to GitHub.
+## Features added
+- Product management with price, category, and finished-product stock.
+- Customer management with editable credit limits; a limit cannot be lowered below the current balance.
+- Separate finished-product stock and ingredient/supply inventory.
+- Sales automatically deduct finished-product stock. A sale is rejected if the available quantity is insufficient; stock movements are recorded.
+- Stock deliveries add to ingredient/supply inventory and create movement-history entries with supplier/reference information.
+- Daily summary shows revenue, transaction count, cash sales, and credit sales.
+- CSRF protection applies to HTML forms and JSON state-changing endpoints.
+- Login attempts are limited to five failed attempts per username and IP address in a rolling 15-minute window.
+- `SECRET_KEY` is mandatory and has no hardcoded fallback.
+- Login redirects Owner and Cashier to Dashboard and Master Baker to Ingredients.
 
-- Windows PowerShell: `$env:SECRET_KEY = "replace-with-a-long-random-secret"`
-- macOS/Linux: `export SECRET_KEY="replace-with-a-long-random-secret"`
-
-For local SQLite testing:
-
+## Existing database upgrade
+Back up your database first. Run:
 ```bash
 flask --app app init-db
-flask --app app create-user owner "Owner / Inventory Manager"
-flask --app app create-user cashier Cashier
-flask --app app create-user baker "Master Baker"
-flask --app app run
 ```
+The command creates missing tables and adds the `stock_quantity` column to an existing product table. Existing products start with zero finished-product stock. An Owner must set the actual available quantity in Products before those products can be sold. Do not assume the CSV's historical `quantity_sold` is current stock.
 
-The CLI prompts for each account password. Open the local URL printed by Flask.
+## Render deployment
+- Build command: `pip install -r requirements.txt`
+- Start command: `gunicorn app:app`
+- Add environment variables in Render: `SECRET_KEY`, `DATABASE_URL`, and the three `BOOTSTRAP_*_PASSWORD` values (or create accounts using the CLI).
+- Use a PostgreSQL database for persistent production data. Do not use a local SQLite file on an ephemeral hosting filesystem for production records.
+- Run `flask --app app init-db` once against the configured production database before first use. Ensure the deployment environment has the same database URL when running the command.
 
-For PostgreSQL, set `DATABASE_URL` to the PostgreSQL connection string before running `init-db`. The app converts standard `postgresql://` and legacy `postgres://` URLs to the psycopg driver form.
-
-## Security and permissions
-
-- Every POST request requires a session CSRF token, including JSON POS requests.
-- Five failed login attempts for a username/IP pair trigger a 15-minute lockout.
-- `SECRET_KEY` is required; there is no hard-coded fallback.
-- Calendar event writes are checked on the server and restricted to the Owner / Inventory Manager.
-- After login, the Owner / Inventory Manager opens the Dashboard, the Cashier opens Sales, and the Master Baker opens Ingredients.
-- Product, customer, supplier, inventory, and sale-management write routes enforce owner permissions server-side.
-- Passwords are stored as secure hashes.
-
-## Inventory and sales policy
-
-The supplied product dataset tracks historical `quantity_sold` and `total_sales`; it is not stock-on-hand.
-
-A sale reduces inventory only when there is an inventory record whose category is **Finished Products** and whose item name matches the sold product name. Ingredient quantities are not automatically deducted because the supplied project has no recipe-to-ingredient mapping. This avoids guessing ingredient consumption. Each stock delivery, adjustment, sale deduction, and cancellation reversal is recorded in `InventoryMovement`.
-
-## Database note
-
-`flask init-db` creates missing tables but does not alter existing tables or delete data. This update adds new tables for login attempts, inventory movement history, sale status, and sale audit records. Back up the database before deployment or updating an existing live database.
-
-## Deployment
-
-Configure `SECRET_KEY`, `DATABASE_URL`, and account credentials as environment variables in your hosting provider. Keep all secrets out of source control. Use the production WSGI server (Gunicorn), not Flask's development server.
+## Security notes
+Keep `.env` private. Use a unique long random `SECRET_KEY`, strong account passwords, HTTPS, and restricted database credentials. The login throttle is application-level and should be paired with hosting-level protections for a public production deployment.
