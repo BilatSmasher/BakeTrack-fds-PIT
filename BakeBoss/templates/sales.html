@@ -143,10 +143,6 @@
     margin: 18px 0;
 }
 
-.sales-page .line-actions {
-    margin-top: 12px;
-}
-
 .sales-page .status-active {
     color: #31734b;
     font-weight: 700;
@@ -168,64 +164,47 @@
     gap: 10px;
     min-width: 220px;
 }
-    
-<script>
-(function () {
-    const popup = document.getElementById('lowStockPopup');
-    const closePopup = document.getElementById('closeLowStockPopup');
 
-    if (popup && closePopup) {
-        const dismissedKey = 'bakeboss-low-stock-dismissed';
+.sales-page button:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
 
-        if (sessionStorage.getItem(dismissedKey) === '1') {
-            popup.remove();
-        } else {
-            closePopup.addEventListener('click', () => {
-                sessionStorage.setItem(dismissedKey, '1');
-                popup.remove();
-            });
-
-            popup.addEventListener('click', event => {
-                if (event.target === popup) {
-                    sessionStorage.setItem(dismissedKey, '1');
-                    popup.remove();
-                }
-            });
-        }
+@media (max-width: 650px) {
+    .sales-grid {
+        grid-template-columns: 1fr;
     }
 
-    const token = {{ csrf_token|tojson }};
+    .sales-card {
+        padding: 15px;
+    }
+}
+</style>
 
-    document.querySelectorAll('form').forEach(form => {
-        if (!form.querySelector('input[name="csrf_token"]')) {
-            const input = document.createElement('input');
-            input.type = 'hidden';
-            input.name = 'csrf_token';
-            input.value = token;
-            form.appendChild(input);
-        }
-    });
+<div class="sales-page">
 
-    const originalFetch = window.fetch.bind(window);
+    <div class="page-heading">
+        <h1>Sales Management</h1>
+        <p>Record new sales and manage your sales history.</p>
+    </div>
 
-    window.fetch = (url, options = {}) => {
-        const method = (options.method || 'GET').toUpperCase();
+    {% if can_record %}
 
-        if (method !== 'GET' && method !== 'HEAD') {
-            const headers = new Headers(options.headers || {});
-            headers.set('X-CSRFToken', token);
-            options = {...options, headers};
-        }
+    <section class="sales-card">
 
-        return originalFetch(url, options);
-    };
-})();
-</script>
+        <h2>New Sale</h2>
 
-<script src="{{ url_for('static', filename='js/sales.js') }}"></script>
-</body>
-</html>
+        <input type="hidden" id="csrfToken" value="{{ csrf_token() }}">
 
+        <div class="sales-grid">
+
+            <div>
+                <label for="orderType">Order Type</label>
+                <select id="orderType">
+                    <option value="Walk-in">Walk-in</option>
+                    <option value="On-call">On-call</option>
+                </select>
+            </div>
 
             <div>
                 <label for="paymentMethod">Payment Method</label>
@@ -302,6 +281,7 @@
                         <th>Action</th>
                     </tr>
                 </thead>
+
                 <tbody id="cartItems">
                     <tr>
                         <td colspan="5" class="empty-message">
@@ -372,7 +352,7 @@
                                       action="{{ url_for('edit_sale', sale_id=sale.id) }}">
 
                                     <input type="hidden" name="csrf_token"
-                                           value="{{ csrf_token }}">
+                                           value="{{ csrf_token() }}">
 
                                     <label>Customer Name</label>
                                     <input name="customer_name"
@@ -427,7 +407,7 @@
                                   style="display:inline-block;margin-top:8px;">
 
                                 <input type="hidden" name="csrf_token"
-                                       value="{{ csrf_token }}">
+                                       value="{{ csrf_token() }}">
 
                                 <button type="submit"
                                         class="btn btn-danger btn-small">
@@ -460,6 +440,7 @@
     {% if can_manage %}
 
     <section class="sales-card">
+
         <h2>Sales Change History</h2>
 
         <div class="sales-table-wrap">
@@ -491,6 +472,7 @@
                 </tbody>
             </table>
         </div>
+
     </section>
 
     {% endif %}
@@ -498,205 +480,222 @@
 </div>
 
 <script>
-const csrfToken = {{ csrf_token|tojson }};
+(function () {
+    const productSelect = document.getElementById("productSelect");
 
-let cart = [];
-
-const productSelect = document.getElementById("productSelect");
-const quantityInput = document.getElementById("productQuantity");
-const cartItems = document.getElementById("cartItems");
-const totalDisplay = document.getElementById("saleTotal");
-const message = document.getElementById("saleMessage");
-
-function money(value) {
-    return Number(value).toFixed(2);
-}
-
-function renderCart() {
-
-    cartItems.innerHTML = "";
-
-    if (cart.length === 0) {
-        cartItems.innerHTML = `
-            <tr>
-                <td colspan="5" class="empty-message">
-                    No products added yet.
-                </td>
-            </tr>
-        `;
+    // Stop if the user does not have permission to record sales.
+    if (!productSelect) {
+        return;
     }
 
-    let total = 0;
+    const quantityInput = document.getElementById("productQuantity");
+    const cartItems = document.getElementById("cartItems");
+    const totalDisplay = document.getElementById("saleTotal");
+    const message = document.getElementById("saleMessage");
+    const saveButton = document.getElementById("saveSaleButton");
 
-    cart.forEach((item, index) => {
+    const csrfToken = document.getElementById("csrfToken").value;
 
-        const subtotal = item.price * item.quantity;
-        total += subtotal;
+    let cart = [];
 
-        const row = document.createElement("tr");
+    function money(value) {
+        return Number(value).toFixed(2);
+    }
 
-        const nameCell = document.createElement("td");
-        nameCell.textContent = item.name;
+    function renderCart() {
+        cartItems.innerHTML = "";
 
-        const priceCell = document.createElement("td");
-        priceCell.textContent = "₱" + money(item.price);
+        if (cart.length === 0) {
+            cartItems.innerHTML = `
+                <tr>
+                    <td colspan="5" class="empty-message">
+                        No products added yet.
+                    </td>
+                </tr>
+            `;
+        }
 
-        const quantityCell = document.createElement("td");
-        quantityCell.textContent = item.quantity;
+        let total = 0;
 
-        const subtotalCell = document.createElement("td");
-        subtotalCell.textContent = "₱" + money(subtotal);
+        cart.forEach((item, index) => {
+            const subtotal = item.price * item.quantity;
+            total += subtotal;
 
-        const actionCell = document.createElement("td");
-        const removeButton = document.createElement("button");
+            const row = document.createElement("tr");
 
-        removeButton.type = "button";
-        removeButton.className = "btn btn-danger btn-small";
-        removeButton.textContent = "Remove";
+            const nameCell = document.createElement("td");
+            nameCell.textContent = item.name;
 
-        removeButton.addEventListener("click", () => {
-            cart.splice(index, 1);
+            const priceCell = document.createElement("td");
+            priceCell.textContent = "₱" + money(item.price);
+
+            const quantityCell = document.createElement("td");
+            quantityCell.textContent = item.quantity;
+
+            const subtotalCell = document.createElement("td");
+            subtotalCell.textContent = "₱" + money(subtotal);
+
+            const actionCell = document.createElement("td");
+            const removeButton = document.createElement("button");
+
+            removeButton.type = "button";
+            removeButton.className = "btn btn-danger btn-small";
+            removeButton.textContent = "Remove";
+
+            removeButton.addEventListener("click", function () {
+                cart.splice(index, 1);
+                renderCart();
+            });
+
+            actionCell.appendChild(removeButton);
+
+            row.append(
+                nameCell,
+                priceCell,
+                quantityCell,
+                subtotalCell,
+                actionCell
+            );
+
+            cartItems.appendChild(row);
+        });
+
+        totalDisplay.textContent = money(total);
+    }
+
+    document.getElementById("addProductButton")
+        .addEventListener("click", function () {
+
+            const option = productSelect.selectedOptions[0];
+            const quantity = parseInt(quantityInput.value, 10);
+
+            if (!option || !option.value) {
+                alert("Please select a product.");
+                return;
+            }
+
+            if (!Number.isInteger(quantity) || quantity < 1) {
+                alert("Enter a valid quantity.");
+                return;
+            }
+
+            const price = Number(option.dataset.price);
+
+            if (!Number.isFinite(price) || price < 0) {
+                alert("Invalid product price.");
+                return;
+            }
+
+            const productId = option.value;
+            const existing = cart.find(
+                item => item.product_id === productId
+            );
+
+            if (existing) {
+                existing.quantity += quantity;
+            } else {
+                cart.push({
+                    product_id: productId,
+                    name: option.text.split(" — ")[0],
+                    price: price,
+                    quantity: quantity
+                });
+            }
+
+            productSelect.value = "";
+            quantityInput.value = 1;
+
             renderCart();
         });
 
-        actionCell.appendChild(removeButton);
+    saveButton.addEventListener("click", async function () {
 
-        row.append(
-            nameCell,
-            priceCell,
-            quantityCell,
-            subtotalCell,
-            actionCell
-        );
-
-        cartItems.appendChild(row);
-
-    });
-
-    totalDisplay.textContent = money(total);
-}
-
-document.getElementById("addProductButton")?.addEventListener("click", () => {
-
-    const option = productSelect.selectedOptions[0];
-    const quantity = parseInt(quantityInput.value, 10);
-
-    if (!option || !option.value) {
-        alert("Please select a product.");
-        return;
-    }
-
-    if (!Number.isInteger(quantity) || quantity < 1) {
-        alert("Enter a valid quantity.");
-        return;
-    }
-
-    const productId = option.value;
-    const existing = cart.find(item => item.product_id === productId);
-
-    if (existing) {
-        existing.quantity += quantity;
-    } else {
-        cart.push({
-            product_id: productId,
-            name: option.text.split(" — ")[0],
-            price: Number(option.dataset.price),
-            quantity: quantity
-        });
-    }
-
-    productSelect.value = "";
-    quantityInput.value = 1;
-
-    renderCart();
-});
-
-document.getElementById("saveSaleButton")?.addEventListener("click", async () => {
-
-    message.textContent = "";
-
-    if (cart.length === 0) {
-        message.textContent = "Please add at least one product.";
-        return;
-    }
-
-    const payment = document.getElementById("paymentMethod").value;
-    const customerId = document.getElementById("customerSelect").value;
-
-    if (payment === "Credit" && !customerId) {
-        message.textContent = "Credit sales require a registered customer.";
-        return;
-    }
-
-    const payload = {
-        order_type: document.getElementById("orderType").value,
-        payment_method: payment,
-        customer_id: customerId || null,
-        customer_name: document.getElementById("customerName").value,
-        contact_number: document.getElementById("contactNumber").value,
-        items: cart.map(item => ({
-            product_id: item.product_id,
-            quantity: item.quantity
-        }))
-    };
-
-    const button = document.getElementById("saveSaleButton");
-    button.disabled = true;
-    button.textContent = "Saving...";
-
-    try {
-
-        const response = await fetch("{{ url_for('create_sale') }}", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "X-CSRFToken": csrfToken
-            },
-            body: JSON.stringify(payload)
-        });
-
-        const result = await response.json();
-
-        if (!response.ok) {
-            throw new Error(result.error || "Unable to save sale.");
-        }
-
-        message.textContent =
-            "Sale successfully recorded! Order: " + result.order_number;
-
-        message.style.color = "#31734b";
-
-        cart = [];
-        renderCart();
-
-        setTimeout(() => location.reload(), 1200);
-
-    } catch (error) {
-
-        message.textContent = error.message;
+        message.textContent = "";
         message.style.color = "#b33b32";
 
-    } finally {
+        if (cart.length === 0) {
+            message.textContent = "Please add at least one product.";
+            return;
+        }
 
-        button.disabled = false;
-        button.textContent = "Save Sale";
+        const payment = document.getElementById("paymentMethod").value;
+        const customerId = document.getElementById("customerSelect").value;
 
-    }
+        if (payment === "Credit" && !customerId) {
+            message.textContent =
+                "Credit sales require a registered customer.";
+            return;
+        }
 
-});
+        const payload = {
+            order_type: document.getElementById("orderType").value,
+            payment_method: payment,
+            customer_id: customerId || null,
+            customer_name: document.getElementById("customerName").value,
+            contact_number: document.getElementById("contactNumber").value,
+            items: cart.map(item => ({
+                product_id: item.product_id,
+                quantity: item.quantity
+            }))
+        };
 
-document.getElementById("customerSelect")?.addEventListener("change", function() {
+        saveButton.disabled = true;
+        saveButton.textContent = "Saving...";
 
-    const selected = this.options[this.selectedIndex];
+        try {
+            const response = await fetch(
+                "{{ url_for('create_sale') }}",
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": csrfToken
+                    },
+                    body: JSON.stringify(payload)
+                }
+            );
 
-    if (this.value) {
-        document.getElementById("customerName").value =
-            selected.text.split(" — ")[0].trim();
-    }
+            const result = await response.json();
 
-});
+            if (!response.ok) {
+                throw new Error(
+                    result.error || "Unable to save sale."
+                );
+            }
 
-renderCart();
+            message.style.color = "#31734b";
+            message.textContent =
+                "Sale successfully recorded! Order: " +
+                result.order_number;
+
+            cart = [];
+            renderCart();
+
+            setTimeout(function () {
+                location.reload();
+            }, 1200);
+
+        } catch (error) {
+            message.textContent = error.message;
+        } finally {
+            saveButton.disabled = false;
+            saveButton.textContent = "Save Sale";
+        }
+    });
+
+    document.getElementById("customerSelect")
+        .addEventListener("change", function () {
+
+            const selected = this.options[this.selectedIndex];
+
+            if (this.value) {
+                document.getElementById("customerName").value =
+                    selected.text.split(" — ")[0].trim();
+            }
+        });
+
+    renderCart();
+})();
 </script>
 
 {% endblock %}
