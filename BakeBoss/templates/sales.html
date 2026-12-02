@@ -1,701 +1,78 @@
-
 {% extends "base.html" %}
-
 {% block content %}
-
-<style>
-.sales-page {
-    color: #344054;
-}
-
-.sales-page .page-heading {
-    margin-bottom: 22px;
-}
-
-.sales-page .page-heading h1 {
-    color: #344563;
-    font-size: 25px;
-    margin: 0 0 6px;
-}
-
-.sales-page .page-heading p {
-    color: #7b8494;
-    margin: 0;
-}
-
-.sales-card {
-    background: #fff;
-    border: 1px solid #e8e5e0;
-    border-radius: 12px;
-    padding: 22px;
-    margin-bottom: 22px;
-    box-shadow: 0 2px 8px rgba(0,0,0,.035);
-}
-
-.sales-card h2 {
-    color: #493b30;
-    font-size: 18px;
-    margin: 0 0 18px;
-}
-
-.sales-page label {
-    display: block;
-    font-size: 13px;
-    font-weight: 600;
-    margin-bottom: 7px;
-    color: #554638;
-}
-
-.sales-page input,
-.sales-page select {
-    width: 100%;
-    min-height: 40px;
-    padding: 9px 11px;
-    border: 1px solid #ddd7cf;
-    border-radius: 7px;
-    background: #fff;
-    color: #344054;
-    box-sizing: border-box;
-}
-
-.sales-page input:focus,
-.sales-page select:focus {
-    outline: none;
-    border-color: #7189ae;
-    box-shadow: 0 0 0 2px rgba(113,137,174,.12);
-}
-
-.sales-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0,1fr));
-    gap: 16px;
-    margin-bottom: 17px;
-}
-
-.sales-table-wrap {
-    width: 100%;
-    overflow-x: auto;
-}
-
-.sales-page table {
-    width: 100%;
-    border-collapse: collapse;
-    min-width: 600px;
-}
-
-.sales-page th {
-    background: #f5f2ed;
-    color: #554638;
-    font-size: 12px;
-    text-align: left;
-    padding: 12px;
-    white-space: nowrap;
-}
-
-.sales-page td {
-    padding: 12px;
-    border-bottom: 1px solid #eeeae5;
-    font-size: 13px;
-    vertical-align: middle;
-}
-
-.sales-page .btn {
-    border: 0;
-    border-radius: 7px;
-    padding: 10px 16px;
-    cursor: pointer;
-    font-weight: 600;
-    font-size: 13px;
-    text-decoration: none;
-    display: inline-block;
-}
-
-.sales-page .btn-primary {
-    background: #526d96;
-    color: white;
-}
-
-.sales-page .btn-primary:hover {
-    background: #405a81;
-}
-
-.sales-page .btn-secondary {
-    background: #eee5dc;
-    color: #59432f;
-}
-
-.sales-page .btn-danger {
-    background: #f9e6e3;
-    color: #a13c32;
-}
-
-.sales-page .btn-small {
-    padding: 7px 10px;
-    font-size: 12px;
-    margin: 2px;
-}
-
-.sales-page .total-display {
-    text-align: right;
-    font-size: 21px;
-    font-weight: 750;
-    color: #55412f;
-    margin: 18px 0;
-}
-
-.sales-page .status-active {
-    color: #31734b;
-    font-weight: 700;
-}
-
-.sales-page .empty-message {
-    text-align: center;
-    padding: 25px;
-    color: #89909b;
-}
-
-.sales-page .form-message {
-    margin-top: 12px;
-    font-size: 13px;
-}
-
-.sales-page .sale-edit-form {
-    display: grid;
-    gap: 10px;
-    min-width: 220px;
-}
-
-.sales-page button:disabled {
-    opacity: .6;
-    cursor: not-allowed;
-}
-
-@media (max-width: 650px) {
-    .sales-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .sales-card {
-        padding: 15px;
-    }
-}
-</style>
-
-<div class="sales-page">
-
-    <div class="page-heading">
-        <h1>Sales Management</h1>
-        <p>Record new sales and manage your sales history.</p>
-    </div>
-
-    {% if can_record %}
-
-    <section class="sales-card">
-
-        <h2>New Sale</h2>
-
-        <input type="hidden" id="csrfToken" value="{{ csrf_token() }}">
-
-        <div class="sales-grid">
-
-            <div>
-                <label for="orderType">Order Type</label>
-                <select id="orderType">
-                    <option value="Walk-in">Walk-in</option>
-                    <option value="On-call">On-call</option>
-                </select>
-            </div>
-
-            <div>
-                <label for="paymentMethod">Payment Method</label>
-                <select id="paymentMethod">
-                    <option value="Cash">Cash</option>
-                    <option value="Credit">Credit</option>
-                </select>
-            </div>
-
-            <div>
-                <label for="customerSelect">Registered Customer</label>
-                <select id="customerSelect">
-                    <option value="">Walk-in / Unregistered Customer</option>
-                    {% for customer in customers %}
-                    <option value="{{ customer.id }}">
-                        {{ customer.name }} — Balance: ₱{{ customer.balance }}
-                    </option>
-                    {% endfor %}
-                </select>
-            </div>
-
-            <div>
-                <label for="customerName">Customer Name</label>
-                <input id="customerName" type="text"
-                       placeholder="Enter customer name">
-            </div>
-
-            <div>
-                <label for="contactNumber">Contact Number</label>
-                <input id="contactNumber" type="text"
-                       placeholder="09XXXXXXXXX">
-            </div>
-
-        </div>
-
-        <h2>Products</h2>
-
-        <div class="sales-grid">
-
-            <div>
-                <label for="productSelect">Select Product</label>
-                <select id="productSelect">
-                    <option value="">Choose a product</option>
-                    {% for product in products %}
-                    <option value="{{ product.product_id }}"
-                            data-price="{{ product.unit_price }}">
-                        {{ product.product_name }} — ₱{{ product.unit_price }}
-                    </option>
-                    {% endfor %}
-                </select>
-            </div>
-
-            <div>
-                <label for="productQuantity">Quantity</label>
-                <input type="number" id="productQuantity"
-                       min="1" value="1">
-            </div>
-
-        </div>
-
-        <button type="button" class="btn btn-secondary"
-                id="addProductButton">
-            + Add Product
-        </button>
-
-        <div class="sales-table-wrap" style="margin-top:18px;">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Product</th>
-                        <th>Unit Price</th>
-                        <th>Quantity</th>
-                        <th>Subtotal</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-
-                <tbody id="cartItems">
-                    <tr>
-                        <td colspan="5" class="empty-message">
-                            No products added yet.
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-
-        <div class="total-display">
-            Total: ₱<span id="saleTotal">0.00</span>
-        </div>
-
-        <button type="button" class="btn btn-primary"
-                id="saveSaleButton">
-            Save Sale
-        </button>
-
-        <p id="saleMessage" class="form-message"></p>
-
-    </section>
-
-    {% endif %}
-
-    <section class="sales-card">
-
-        <h2>Sales History</h2>
-
-        <div class="sales-table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Order Number</th>
-                        <th>Customer</th>
-                        <th>Order Type</th>
-                        <th>Payment</th>
-                        <th>Total</th>
-                        <th>Date</th>
-                        {% if can_manage %}
-                        <th>Actions</th>
-                        {% endif %}
-                    </tr>
-                </thead>
-
-                <tbody>
-
-                    {% for sale in sales %}
-
-                    <tr>
-                        <td>{{ sale.order_number }}</td>
-                        <td>{{ sale.customer_name }}</td>
-                        <td>{{ sale.order_type }}</td>
-                        <td>{{ sale.payment_method }}</td>
-                        <td>₱{{ "%.2f"|format(sale.total|float) }}</td>
-                        <td>{{ sale.created_at.strftime('%b %d, %Y %I:%M %p') }}</td>
-
-                        {% if can_manage %}
-                        <td>
-
-                            <details>
-                                <summary style="cursor:pointer;color:#526d96;">
-                                    Edit Sale
-                                </summary>
-
-                                <form class="sale-edit-form"
-                                      method="POST"
-                                      action="{{ url_for('edit_sale', sale_id=sale.id) }}">
-
-                                    <input type="hidden" name="csrf_token"
-                                           value="{{ csrf_token() }}">
-
-                                    <label>Customer Name</label>
-                                    <input name="customer_name"
-                                           value="{{ sale.customer_name }}"
-                                           required>
-
-                                    <label>Order Type</label>
-                                    <select name="order_type">
-                                        <option value="Walk-in"
-                                            {% if sale.order_type == 'Walk-in' %}selected{% endif %}>
-                                            Walk-in
-                                        </option>
-                                        <option value="On-call"
-                                            {% if sale.order_type == 'On-call' %}selected{% endif %}>
-                                            On-call
-                                        </option>
-                                    </select>
-
-                                    <label>Payment Method</label>
-                                    <select name="payment_method">
-                                        <option value="Cash"
-                                            {% if sale.payment_method == 'Cash' %}selected{% endif %}>
-                                            Cash
-                                        </option>
-                                        <option value="Credit"
-                                            {% if sale.payment_method == 'Credit' %}selected{% endif %}>
-                                            Credit
-                                        </option>
-                                    </select>
-
-                                    <label>Product Quantities</label>
-
-                                    {% for item in sale.items %}
-                                    <label>{{ item.product_name }}</label>
-                                    <input type="number"
-                                           name="qty_{{ item.id }}"
-                                           value="{{ item.quantity }}"
-                                           min="1" max="10000" required>
-                                    {% endfor %}
-
-                                    <button class="btn btn-primary btn-small"
-                                            type="submit">
-                                        Save Changes
-                                    </button>
-
-                                </form>
-                            </details>
-
-                            <form method="POST"
-                                  action="{{ url_for('cancel_sale', sale_id=sale.id) }}"
-                                  onsubmit="return confirm('Are you sure you want to cancel this sale?');"
-                                  style="display:inline-block;margin-top:8px;">
-
-                                <input type="hidden" name="csrf_token"
-                                       value="{{ csrf_token() }}">
-
-                                <button type="submit"
-                                        class="btn btn-danger btn-small">
-                                    Cancel Sale
-                                </button>
-                            </form>
-
-                        </td>
-                        {% endif %}
-
-                    </tr>
-
-                    {% else %}
-
-                    <tr>
-                        <td colspan="{% if can_manage %}7{% else %}6{% endif %}"
-                            class="empty-message">
-                            No sales records available.
-                        </td>
-                    </tr>
-
-                    {% endfor %}
-
-                </tbody>
-            </table>
-        </div>
-
-    </section>
-
-    {% if can_manage %}
-
-    <section class="sales-card">
-
-        <h2>Sales Change History</h2>
-
-        <div class="sales-table-wrap">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Sale ID</th>
-                        <th>Action</th>
-                        <th>Details</th>
-                        <th>Date</th>
-                    </tr>
-                </thead>
-
-                <tbody>
-                    {% for audit in sale_audits %}
-                    <tr>
-                        <td>{{ audit.sale_id }}</td>
-                        <td>{{ audit.action }}</td>
-                        <td>{{ audit.details }}</td>
-                        <td>{{ audit.created_at.strftime('%b %d, %Y %I:%M %p') }}</td>
-                    </tr>
-                    {% else %}
-                    <tr>
-                        <td colspan="4" class="empty-message">
-                            No sales changes recorded.
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-
-    </section>
-
-    {% endif %}
-
+<div class="toolbar">
+  <div><div class="sub">Record walk-in and on-call orders, and review sales transactions.</div></div>
+  {% if can_record %}<button class="btn primary" onclick="openSaleForm()">＋ Record sale</button>{% endif %}
 </div>
+<div class="grid">
+  <div class="stat"><div class="stat-top">Recorded transactions</div><div class="stat-value">{{ sales|length }}</div><div class="stat-foot">Latest 100 records</div></div>
+  <div class="stat"><div class="stat-top">Walk-in orders</div><div class="stat-value">{{ sales|selectattr('order_type','equalto','Walk-in')|list|length }}</div><div class="stat-foot">In-person orders</div></div>
+  <div class="stat"><div class="stat-top">On-call orders</div><div class="stat-value">{{ sales|selectattr('order_type','equalto','On-call')|list|length }}</div><div class="stat-foot">Phone orders</div></div>
+  <div class="stat"><div class="stat-top">Credit transactions</div><div class="stat-value">{{ sales|selectattr('payment_method','equalto','Credit')|list|length }}</div><div class="stat-foot">Balance is calculated from transactions</div></div>
+</div>
+<section class="panel">
+  <div class="panel-head"><h3>Sales history</h3><span class="muted">Newest first</span></div>
+  <div class="filters"><input class="field" id="saleSearch" placeholder="Search order, customer, or product..." oninput="filterSales()"></div>
+  <div class="table-scroll">
+  <table id="salesTable">
+    <thead><tr><th>Order</th><th>Date</th><th>Order type</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Recorded by</th></tr></thead>
+    <tbody>
+    {% for sale in sales %}
+      <tr>
+        <td><b>{{ sale.order_number }}</b></td>
+        <td>{{ sale.created_at.strftime('%b %d, %Y %I:%M %p') }}</td>
+        <td>{{ sale.order_type }}</td>
+        <td>{{ sale.customer_name or '—' }}</td>
+        <td>{% for item in sale.items %}<div>{{ item.product_name }} × {{ item.quantity }} <span class="muted">(₱{{ '%.2f'|format(item.unit_price) }} each)</span></div>{% endfor %}</td>
+        <td><b>₱{{ '%.2f'|format(sale.total) }}</b></td>
+        <td><span class="tag {{ 'low' if sale.payment_method == 'Credit' else 'good' }}">{{ sale.payment_method }}</span></td>
+        <td>{{ sale.creator.username }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="empty">No sales have been recorded yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
 
+<section class="panel">
+  <div class="panel-head"><h3>Customer credit balances</h3><span class="muted">Balance = credit sales − recorded payments</span></div>
+  <div class="table-scroll"><table><thead><tr><th>Customer</th><th>Phone</th><th>Credit limit</th><th>Current balance</th><th>Available credit</th></tr></thead>
+  <tbody>
+  {% for customer in customers %}
+    <tr><td><b>{{ customer.name }}</b></td><td>{{ customer.phone or '—' }}</td><td>₱{{ '%.2f'|format(customer.credit_limit|float) }}</td><td>₱{{ '%.2f'|format(customer.balance|float) }}</td><td>₱{{ '%.2f'|format([customer.credit_limit|float - customer.balance|float, 0]|max) }}</td></tr>
+  {% else %}<tr><td colspan="5" class="empty">No customers have been added yet.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+
+{% if can_record %}
+<div class="modal-backdrop" id="saleModal">
+  <div class="modal wide">
+    <div class="modal-head"><h3>Record a sale</h3><button class="link-btn" onclick="closeSaleForm()">✕</button></div>
+    <div class="modal-content">
+      <div class="form-grid">
+        <label>Order type<select class="field" id="orderType"><option>Walk-in</option><option>On-call</option></select></label>
+        <label>Payment method<select class="field" id="paymentMethod" onchange="toggleCustomerFields()"><option>Cash</option><option>Credit</option></select></label>
+        <label>Registered customer<select class="field" id="customerId" onchange="fillCustomer()"><option value="">No registered customer</option>{% for c in customers %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label>
+        <label>Customer name<input class="field" id="customerName" placeholder="Customer name (optional for walk-in)"></label>
+        <label>Contact number<input class="field" id="contactNumber" placeholder="Phone number"></label>
+      </div>
+      <div class="sub">Add each product and quantity. Prices are taken from the product records.</div>
+      <div id="saleItems"></div>
+      <button class="btn" onclick="addSaleItem()">＋ Add product</button>
+      <div class="total-line"><span>Total</span><b id="saleTotal">₱0.00</b></div>
+      <p class="muted small">Credit sales require a registered customer and must stay within that customer's credit limit.</p>
+    </div>
+    <div class="modal-foot"><button class="btn" onclick="closeSaleForm()">Cancel</button><button class="btn primary" onclick="submitSale()">Save sale</button></div>
+  </div>
+</div>
+{% endif %}
 <script>
-(function () {
-    const productSelect = document.getElementById("productSelect");
-
-    // Stop if the user does not have permission to record sales.
-    if (!productSelect) {
-        return;
-    }
-
-    const quantityInput = document.getElementById("productQuantity");
-    const cartItems = document.getElementById("cartItems");
-    const totalDisplay = document.getElementById("saleTotal");
-    const message = document.getElementById("saleMessage");
-    const saveButton = document.getElementById("saveSaleButton");
-
-    const csrfToken = document.getElementById("csrfToken").value;
-
-    let cart = [];
-
-    function money(value) {
-        return Number(value).toFixed(2);
-    }
-
-    function renderCart() {
-        cartItems.innerHTML = "";
-
-        if (cart.length === 0) {
-            cartItems.innerHTML = `
-                <tr>
-                    <td colspan="5" class="empty-message">
-                        No products added yet.
-                    </td>
-                </tr>
-            `;
-        }
-
-        let total = 0;
-
-        cart.forEach((item, index) => {
-            const subtotal = item.price * item.quantity;
-            total += subtotal;
-
-            const row = document.createElement("tr");
-
-            const nameCell = document.createElement("td");
-            nameCell.textContent = item.name;
-
-            const priceCell = document.createElement("td");
-            priceCell.textContent = "₱" + money(item.price);
-
-            const quantityCell = document.createElement("td");
-            quantityCell.textContent = item.quantity;
-
-            const subtotalCell = document.createElement("td");
-            subtotalCell.textContent = "₱" + money(subtotal);
-
-            const actionCell = document.createElement("td");
-            const removeButton = document.createElement("button");
-
-            removeButton.type = "button";
-            removeButton.className = "btn btn-danger btn-small";
-            removeButton.textContent = "Remove";
-
-            removeButton.addEventListener("click", function () {
-                cart.splice(index, 1);
-                renderCart();
-            });
-
-            actionCell.appendChild(removeButton);
-
-            row.append(
-                nameCell,
-                priceCell,
-                quantityCell,
-                subtotalCell,
-                actionCell
-            );
-
-            cartItems.appendChild(row);
-        });
-
-        totalDisplay.textContent = money(total);
-    }
-
-    document.getElementById("addProductButton")
-        .addEventListener("click", function () {
-
-            const option = productSelect.selectedOptions[0];
-            const quantity = parseInt(quantityInput.value, 10);
-
-            if (!option || !option.value) {
-                alert("Please select a product.");
-                return;
-            }
-
-            if (!Number.isInteger(quantity) || quantity < 1) {
-                alert("Enter a valid quantity.");
-                return;
-            }
-
-            const price = Number(option.dataset.price);
-
-            if (!Number.isFinite(price) || price < 0) {
-                alert("Invalid product price.");
-                return;
-            }
-
-            const productId = option.value;
-            const existing = cart.find(
-                item => item.product_id === productId
-            );
-
-            if (existing) {
-                existing.quantity += quantity;
-            } else {
-                cart.push({
-                    product_id: productId,
-                    name: option.text.split(" — ")[0],
-                    price: price,
-                    quantity: quantity
-                });
-            }
-
-            productSelect.value = "";
-            quantityInput.value = 1;
-
-            renderCart();
-        });
-
-    saveButton.addEventListener("click", async function () {
-
-        message.textContent = "";
-        message.style.color = "#b33b32";
-
-        if (cart.length === 0) {
-            message.textContent = "Please add at least one product.";
-            return;
-        }
-
-        const payment = document.getElementById("paymentMethod").value;
-        const customerId = document.getElementById("customerSelect").value;
-
-        if (payment === "Credit" && !customerId) {
-            message.textContent =
-                "Credit sales require a registered customer.";
-            return;
-        }
-
-        const payload = {
-            order_type: document.getElementById("orderType").value,
-            payment_method: payment,
-            customer_id: customerId || null,
-            customer_name: document.getElementById("customerName").value,
-            contact_number: document.getElementById("contactNumber").value,
-            items: cart.map(item => ({
-                product_id: item.product_id,
-                quantity: item.quantity
-            }))
-        };
-
-        saveButton.disabled = true;
-        saveButton.textContent = "Saving...";
-
-        try {
-            const response = await fetch(
-                "{{ url_for('create_sale') }}",
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "X-CSRFToken": csrfToken
-                    },
-                    body: JSON.stringify(payload)
-                }
-            );
-
-            const result = await response.json();
-
-            if (!response.ok) {
-                throw new Error(
-                    result.error || "Unable to save sale."
-                );
-            }
-
-            message.style.color = "#31734b";
-            message.textContent =
-                "Sale successfully recorded! Order: " +
-                result.order_number;
-
-            cart = [];
-            renderCart();
-
-            setTimeout(function () {
-                location.reload();
-            }, 1200);
-
-        } catch (error) {
-            message.textContent = error.message;
-        } finally {
-            saveButton.disabled = false;
-            saveButton.textContent = "Save Sale";
-        }
-    });
-
-    document.getElementById("customerSelect")
-        .addEventListener("change", function () {
-
-            const selected = this.options[this.selectedIndex];
-
-            if (this.value) {
-                document.getElementById("customerName").value =
-                    selected.text.split(" — ")[0].trim();
-            }
-        });
-
-    renderCart();
-})();
+window.BAKEBOSS = {
+  products: {{ products|map(attribute='product_id')|list|tojson }},
+  productDetails: [{% for p in products %}{id:{{ p.product_id|tojson }},name:{{ p.product_name|tojson }},category:{{ p.category|tojson }},price:{{ p.unit_price|float }}},{% endfor %}],
+  customers: {{ customers|tojson }}
+};
 </script>
-
 {% endblock %}
