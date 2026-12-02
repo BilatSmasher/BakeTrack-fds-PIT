@@ -1,0 +1,216 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BakeBoss — Bakery Management</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<div class="app">
+
+<aside class="sidebar">
+
+  <div class="brand">
+    <div class="brand-mark">B</div><div class="brand-copy"><div class="brand-name">Bake<span>Boss</span></div><small>BAKERY MANAGEMENT</small></div>
+  </div>
+
+  <nav class="nav">
+
+    <div class="nav-label">Workspace</div>
+
+    <a href="{{ url_for('dashboard') }}"
+       class="{% if request.endpoint == 'dashboard' %}active{% endif %}">
+        Dashboard
+    </a>
+<a href="{{ url_for('sales') }}"
+       class="{% if request.endpoint == 'sales' %}active{% endif %}">
+        Sales
+    </a>
+
+    <a href="{{ url_for('orders') }}"
+       class="{% if request.endpoint == 'orders' %}active{% endif %}">
+        Orders
+    </a>
+
+    <div class="nav-label">Management</div>
+
+    <a href="{{ url_for('inventory') }}"
+       class="{% if request.endpoint == 'inventory' %}active{% endif %}">
+       Inventory
+    </a>
+
+    <a href="{{ url_for('ingredients') }}"
+       class="{% if request.endpoint == 'ingredients' %}active{% endif %}">
+        Ingredients
+    </a>
+
+    {% if current_user.role == 'Owner / Inventory Manager' %}
+    <a href="{{ url_for('customers_manage') }}" class="{% if request.endpoint == 'customers_manage' %}active{% endif %}">Customers</a>
+    {% endif %}
+    <a href="{{ url_for('products_page') }}"
+       class="{% if request.endpoint == 'products_page' %}active{% endif %}">
+        Products
+    </a>
+
+    <a href="{{ url_for('suppliers') }}"
+       class="{% if request.endpoint == 'suppliers' %}active{% endif %}">
+        Suppliers
+    </a>
+
+    <a href="{{ url_for('calendar') }}"
+       class="{% if request.endpoint == 'calendar' %}active{% endif %}">
+        Calendar
+    </a>
+
+    <div class="nav-label">Insights</div>
+
+    <a href="{{ url_for('reports') }}"
+       class="{% if request.endpoint == 'reports' %}active{% endif %}">
+        Reports
+    </a>
+
+    <div class="nav-label">Account</div>
+
+    <a href="{{ url_for('settings') }}"
+       class="{% if request.endpoint == 'settings' %}active{% endif %}">
+        Settings
+    </a>
+
+  </nav>
+
+  <div class="user">
+    <div class="avatar">{{ current_user.username[:2]|upper }}</div>
+    <div>
+      <strong>{{ current_user.username }}</strong>
+      <small>{{ current_user.role }}</small>
+    </div>
+  </div>
+
+</aside>
+
+<main class="main">
+
+  {% set page_title = {
+    'dashboard': 'Dashboard',
+    'pos': 'Quick POS',
+    'sales': 'Sales',
+    'orders': 'Orders',
+    'inventory': 'Inventory',
+    'ingredients': 'Ingredients',
+    'products_page': 'Products',
+    'customers_manage': 'Customers',
+    'suppliers': 'Suppliers',
+    'calendar': 'Calendar',
+    'reports': 'Reports',
+    'settings': 'Settings'
+  }.get(request.endpoint, 'BakeBoss') %}
+
+  <div class="topbar">
+
+    <div>
+      <div class="crumb">BakeBoss / <span>{{ page_title }}</span></div>
+      <h1 class="page-title">{{ page_title }}</h1>
+    </div>
+
+    <div class="top-actions">
+      <button class="icon-btn"
+              onclick="location.reload()"
+              title="Refresh"
+              aria-label="Refresh">⟳</button>
+
+      <form method="post" action="{{ url_for('logout') }}">
+        <button class="btn" type="submit">Log out</button>
+      </form>
+    </div>
+
+  </div>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+      <div class="notice">{{ message }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  {% block content %}{% endblock %}
+
+</main>
+</div>
+
+{% if current_user.is_authenticated and current_user.role in ['Owner / Inventory Manager', 'Master Baker'] and low_stock_ingredients %}
+<div class="stock-alert-overlay" id="lowStockPopup" role="dialog" aria-modal="true" aria-labelledby="lowStockTitle">
+  <section class="stock-alert-modal">
+    <button class="stock-alert-close" type="button" id="closeLowStockPopup" aria-label="Close low stock alert">×</button>
+    <div class="stock-alert-icon">!</div>
+    <div class="stock-alert-heading">
+      <span class="stock-alert-eyebrow">INVENTORY NOTICE</span>
+      <h2 id="lowStockTitle">Low Stock Ingredients</h2>
+      <p>The following ingredients have reached or fallen below their reorder level.</p>
+    </div>
+    <div class="stock-alert-list">
+      {% for item in low_stock_ingredients %}
+      <div class="stock-alert-item">
+        <div class="stock-alert-item-name">{{ item.item_name }}</div>
+        <div class="stock-alert-item-quantity">
+          <strong>{{ item.quantity_on_hand }}</strong> {{ item.unit }} remaining
+          <span class="stock-alert-status">{{ 'Out of stock' if item.quantity_on_hand <= 0 else 'Low stock' }}</span>
+        </div>
+        <div class="stock-alert-threshold">Reorder level: {{ item.reorder_level }} {{ item.unit }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    <a class="btn primary stock-alert-action" href="{{ url_for('ingredients') }}">View Ingredients</a>
+  </section>
+</div>
+{% endif %}
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  const popup = document.getElementById('lowStockPopup');
+  const closePopup = document.getElementById('closeLowStockPopup');
+  if (popup && closePopup) {
+    const dismissedKey = 'bakeboss-low-stock-dismissed';
+    if (sessionStorage.getItem(dismissedKey) === '1') {
+      popup.remove();
+    } else {
+      closePopup.addEventListener('click', () => {
+        sessionStorage.setItem(dismissedKey, '1');
+        popup.remove();
+      });
+      popup.addEventListener('click', event => {
+        if (event.target === popup) {
+          sessionStorage.setItem(dismissedKey, '1');
+          popup.remove();
+        }
+      });
+    }
+  }
+
+  const token = {{ csrf_token|tojson }};
+  const token = {{ csrf_token|tojson }};
+  document.querySelectorAll('form').forEach(form => {
+    if (!form.querySelector('input[name="csrf_token"]')) {
+      const input = document.createElement('input');
+      input.type = 'hidden'; input.name = 'csrf_token'; input.value = token;
+      form.appendChild(input);
+    }
+  });
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = (url, options = {}) => {
+    const method = (options.method || 'GET').toUpperCase();
+    if (method !== 'GET' && method !== 'HEAD') {
+      const headers = new Headers(options.headers || {});
+      headers.set('X-CSRFToken', token);
+      options = {...options, headers};
+    }
+    return originalFetch(url, options);
+  };
+})();
+</script>
+<script src="{{ url_for('static', filename='js/sales.js') }}"></script>
+
+</body>
+</html>
