@@ -6,10 +6,21 @@ The system provides a centralized platform for managing bakery operations, inclu
 
 ---
 
-## Links
+## Documentation Link
 
-**Documentation:** [https://docs.google.com/document/d/1UCjUOr6Apdw6ndW9bRrYMNf0o_IApAJG1vmGAHEaxEI/edit?usp=drivesdk]
-**Live Application:** [Add contribution]
+ [https://docs.google.com/document/d/1UCjUOr6Apdw6ndW9bRrYMNf0o_IApAJG1vmGAHEaxEI/edit?usp=drivesdk]
+ 
+ ---
+ 
+## Live Application
+
+[Add link]
+
+---
+
+## Interview Documentation 
+
+[https://drive.google.com/drive/folders/1BLiWt2R2RIiXmoU4lj-urmeOXAST7KFm]
 
 ---
 
