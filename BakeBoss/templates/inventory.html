@@ -1,51 +1,25 @@
-{% extends "base.html" %}
-{% block content %}
-<div class="toolbar">
-  <div><div class="sub">Monitor ingredient and supply quantities, set reorder levels, and respond to stock alerts.</div></div>
-</div>
+{% extends "base.html" %}{% block content %}
+<div class="toolbar"><div class="sub">Monitor stock, record deliveries, and review every stock movement.</div></div>
 <div class="grid">
-  <div class="stat"><div class="stat-top">Tracked inventory items</div><div class="stat-value">{{ items|length }}</div><div class="stat-foot">All saved stock records</div></div>
-  <div class="stat"><div class="stat-top">In stock</div><div class="stat-value">{{ items|selectattr('stock_status','equalto','In stock')|list|length }}</div><div class="stat-foot">Above reorder level</div></div>
-  <div class="stat"><div class="stat-top">Low stock</div><div class="stat-value">{{ items|selectattr('stock_status','equalto','Low stock')|list|length }}</div><div class="stat-foot">At or below reorder level</div></div>
-  <div class="stat"><div class="stat-top">Out of stock</div><div class="stat-value">{{ items|selectattr('stock_status','equalto','Out of stock')|list|length }}</div><div class="stat-foot">Restock immediately</div></div>
-</div>
-{% if inventory_alert_items %}
-<section class="alert-panel">
-  <div class="alert-title">⚠ Stock attention required <span class="tag low">{{ inventory_alert_count }} alert{{ '' if inventory_alert_count == 1 else 's' }}</span></div>
-  <div class="alert-list">{% for item in inventory_alert_items %}<div><strong>{{ item.item_name }}</strong><span>{{ item.quantity_on_hand }} {{ item.unit }} remaining · reorder level {{ item.reorder_level }} {{ item.unit }}</span><b class="tag {{ 'out' if item.stock_status == 'Out of stock' else 'low' }}">{{ item.stock_status }}</b></div>{% endfor %}</div>
-</section>
-{% else %}
-<div class="notice success">All tracked inventory items are above their reorder levels.</div>
-{% endif %}
-{% if can_manage %}
-<section class="panel">
-  <div class="panel-head"><h3>Add or update inventory item</h3></div>
-  <form method="post" class="inventory-form">
-    <label>Item name<input class="field" name="item_name" placeholder="e.g. Bread flour" required></label>
-    <label>Category<select class="field" name="category"><option>Ingredients</option><option>Packaging</option><option>Beverages</option><option>Other supplies</option></select></label>
-    <label>Quantity on hand<input class="field" type="number" name="quantity_on_hand" min="0" step="0.001" placeholder="0" required></label>
-    <label>Unit<input class="field" name="unit" placeholder="kg, pcs, L" required></label>
-    <label>Reorder level<input class="field" type="number" name="reorder_level" min="0" step="0.001" placeholder="0" required></label>
-    <button class="btn primary" type="submit">Save inventory</button>
-  </form>
-  <p class="muted small inventory-help">If an item with the same name already exists, its category, quantity, unit, and reorder level will be updated.</p>
-</section>
-{% endif %}
-<section class="panel">
-  <div class="panel-head"><h3>Inventory records</h3><span class="muted">Alerts update automatically when quantities change</span></div>
-  <div class="filters"><input class="field" id="inventorySearch" placeholder="Search inventory item or category..." oninput="filterInventory()"></div>
-  <div class="table-scroll"><table id="inventoryTable">
-    <thead><tr><th>Item</th><th>Category</th><th>Quantity on hand</th><th>Reorder level</th><th>Status</th><th>Last updated</th>{% if can_manage %}<th>Update stock</th>{% endif %}</tr></thead>
-    <tbody>
-    {% for item in items %}
-      <tr>
-        <td><b>{{ item.item_name }}</b></td><td>{{ item.category }}</td><td>{{ item.quantity_on_hand }} {{ item.unit }}</td><td>{{ item.reorder_level }} {{ item.unit }}</td>
-        <td><span class="tag {{ 'good' if item.stock_status == 'In stock' else ('out' if item.stock_status == 'Out of stock' else 'low') }}">{{ item.stock_status }}</span></td>
-        <td>{{ item.updated_at.strftime('%b %d, %Y %I:%M %p') }}</td>
-        {% if can_manage %}<td><form method="post" action="{{ url_for('adjust_inventory', item_id=item.id) }}" class="stock-adjust"><input class="field" type="number" name="quantity_on_hand" min="0" step="0.001" value="{{ item.quantity_on_hand }}" aria-label="New quantity"><input class="field" type="number" name="reorder_level" min="0" step="0.001" value="{{ item.reorder_level }}" aria-label="Reorder level"><button class="btn" type="submit">Update</button></form></td>{% endif %}
-      </tr>
-    {% else %}<tr><td colspan="7" class="empty">No inventory items yet. Add your first item above.</td></tr>{% endfor %}
-    </tbody>
-  </table></div>
-</section>
+<div class="stat"><div class="stat-top">Tracked inventory items</div><div class="stat-value">{{ items|length }}</div><div class="stat-foot">All saved stock records</div></div>
+<div class="stat"><div class="stat-top">In stock</div><div class="stat-value">{{ items|selectattr('stock_status','equalto','In stock')|list|length }}</div><div class="stat-foot">Above reorder level</div></div>
+<div class="stat"><div class="stat-top">Low stock</div><div class="stat-value">{{ items|selectattr('stock_status','equalto','Low stock')|list|length }}</div><div class="stat-foot">At or below reorder level</div></div>
+<div class="stat"><div class="stat-top">Out of stock</div><div class="stat-value">{{ items|selectattr('stock_status','equalto','Out of stock')|list|length }}</div><div class="stat-foot">Restock required</div></div></div>
+{% if can_manage %}<section class="panel"><div class="panel-head"><h3>Add inventory record</h3></div>
+<form method="post" class="inventory-form">
+<label>Item name<input class="field" name="item_name" required></label>
+<label>Category<select class="field" name="category"><option>Ingredients</option><option>Packaging</option><option>Beverages</option><option>Finished Products</option><option>Other supplies</option></select></label>
+<label>Quantity on hand<input class="field" type="number" name="quantity_on_hand" min="0" step="0.001" value="0" required></label>
+<label>Unit<input class="field" name="unit" placeholder="kg, pcs, L" required></label>
+<label>Reorder level<input class="field" type="number" name="reorder_level" min="0" step="0.001" value="0" required></label>
+<button class="btn primary">Save inventory</button></form></section>{% endif %}
+<section class="panel"><div class="panel-head"><h3>Inventory records</h3><span class="muted">Stock status updates automatically</span></div>
+<div class="table-scroll"><table><thead><tr><th>Item</th><th>Category</th><th>On hand</th><th>Reorder level</th><th>Status</th>{% if can_manage %}<th>Actions</th>{% endif %}</tr></thead><tbody>
+{% for item in items %}<tr><td><b>{{ item.item_name }}</b></td><td>{{ item.category }}</td><td>{{ item.quantity_on_hand }} {{ item.unit }}</td><td>{{ item.reorder_level }} {{ item.unit }}</td><td><span class="tag {{ 'good' if item.stock_status == 'In stock' else ('out' if item.stock_status == 'Out of stock' else 'low') }}">{{ item.stock_status }}</span></td>
+{% if can_manage %}<td><form method="post" action="{{ url_for('receive_delivery', item_id=item.id) }}" class="inline-edit"><input class="field" type="number" min="0.001" step="0.001" name="quantity" placeholder="Delivery qty" required><input class="field" name="note" placeholder="Delivery note"><button class="btn" type="submit">Receive</button></form>
+<form method="post" action="{{ url_for('adjust_inventory', item_id=item.id) }}" class="inline-edit"><input class="field" type="number" min="0" step="0.001" name="quantity_on_hand" value="{{ item.quantity_on_hand }}" aria-label="New quantity"><input class="field" type="number" min="0" step="0.001" name="reorder_level" value="{{ item.reorder_level }}" aria-label="Reorder level"><button class="btn" type="submit">Adjust</button></form>
+<form method="post" action="{{ url_for('delete_inventory_item', item_id=item.id) }}"><button class="btn" type="submit" onclick="return confirm('Delete this inventory record and its movement history?')">Delete</button></form></td>{% endif %}</tr>
+{% else %}<tr><td colspan="6" class="empty">No inventory records yet.</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="panel"><div class="panel-head"><h3>Stock change history</h3><span class="muted">Latest 100 movements</span></div><div class="table-scroll"><table><thead><tr><th>Date</th><th>Item</th><th>Movement</th><th>Quantity change</th><th>Note</th><th>Recorded by</th></tr></thead><tbody>
+{% for m in movements %}<tr><td>{{ m.created_at.strftime('%b %d, %Y %I:%M %p') }}</td><td>{{ m.item_name or (m.item.item_name if m.item else "Deleted inventory item") }}</td><td>{{ m.movement_type }}</td><td>{{ '+' if m.quantity > 0 else '' }}{{ m.quantity }} {{ m.item.unit if m.item else "" }}</td><td>{{ m.note }}</td><td>{{ m.user.username }}</td></tr>{% else %}<tr><td colspan="6" class="empty">No stock movements recorded.</td></tr>{% endfor %}</tbody></table></div></section>
 {% endblock %}
