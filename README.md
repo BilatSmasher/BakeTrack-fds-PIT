@@ -1,209 +1,108 @@
-# BakeTrack – BakeBoss Bakeshop Management System
+# BakeBoss — Bakery Management System
 
-## 1. Project Overview
+BakeBoss is a Flask bakery-management application using Flask-Login, Flask-SQLAlchemy, and PostgreSQL. SQLite is supported for local development.
 
-BakeTrack is a web-based Sales, Inventory, and Credit Management System developed for BakeBoss Bakeshop.
+## Included modules
 
-The system aims to simplify and organize daily bakeshop operations by providing a centralized platform for managing sales transactions, products, inventory records, customer information, and credit accounts.
+- Dashboard with Philippine-time daily sales and stock alerts
+- POS for walk-in/on-call sales, cash/credit payments, and multiple products
+- Sales history, item-quantity and order-detail editing, cancellation status, and audit history
+- Product and customer management, including customer credit limits
+- Inventory records, deliveries, adjustments, deletion, and stock movement history
+- Calendar event creation, editing, and deletion
+- Supplier creation, editing, and deletion
+- Reports with a daily summary based on Asia/Manila time and CSV export
+- Password settings and role-based access checks
 
-The project focuses on database architecture, entity relationships, and business logic based on the bakeshop's operational workflow.
+## Project structure
 
-## 2. Project Documentation
-
-- Documentation: [https://docs.google.com/document/d/1UCjUOr6Apdw6ndW9bRrYMNf0o_IApAJG1vmGAHEaxEI/edit?usp=drivesdk]
-- GitHub Repository Tracker: [https://github.com/users/BilatSmasher/projects/2]
-- Live Website: [https://bakeboss.onrender.com/]
-
-## 3. Features
-
-- Dashboard – Displays an overview of recorded business information.
-- Point of Sale (POS) – Records walk-in and on-call transactions.
-- Sales Management – Records and displays sales transactions.
-- Orders – Displays recorded customer orders and sales.
-- Inventory Management – Manages inventory records.
-- Product Management – Organizes product information.
-- Ingredient Management – Manages ingredient records.
-- Customer Management – Stores customer information.
-- Credit Management – Records customer credit sales and payments.
-- Supplier Management – Organizes supplier information.
-- Reports – Displays sales summaries and exports reports as CSV files.
-- Account Settings – Displays account information and allows password updates.
-
-## 4. Technologies Used
-
-| Technology | Purpose |
-|---|---|
-| Python | Backend programming |
-| Flask | Web framework |
-| HTML | Page structure |
-| CSS | Website styling |
-| JavaScript | Interactive functionality |
-| Jinja2 | Dynamic page rendering |
-| SQLAlchemy | Database management |
-| PostgreSQL | Database system |
-| SQLite | Optional local database |
-| GitHub | Version control |
-| Render | Deployment |
-
-## 5. User Roles
-
-| Role | Responsibilities |
-|---|---|
-| Owner / Inventory Manager | Manages sales, products, inventory, and business records |
-| Cashier | Records customer transactions and sales |
-| Master Baker | Views sales information and monitors relevant inventory records |
-
-## 6. How to Run Locally
-
-### Prerequisites
-
-Make sure you have installed:
-
-- Python 3.10 or later
-- Git
-- Visual Studio Code or another code editor
-
-### Step 1: Clone the Repository
-
-```bash
-git clone YOUR_GITHUB_REPOSITORY_URL
+```text
+BakeBoss/
+├── app.py
+├── product_seed.csv
+├── requirements.txt
+├── README.md
+├── templates/
+│   ├── base.html
+│   ├── dashboard.html
+│   ├── inventory.html
+│   ├── login.html
+│   ├── module_table.html
+│   ├── reports.html
+│   ├── sales.html
+│   └── settings.html
+└── static/
+    ├── css/
+    │   └── style.css
+    └── js/
+        └── sales.js
 ```
 
-### Step 2: Navigate to the Project Folder
+## Clone the repository
 
 ```bash
-cd YOUR_PROJECT_FOLDER
+git clone https://github.com/BilatSmasher/BakeTrack-fds-PIT.git
+cd BakeTrack-fds-PIT
 ```
 
-### Step 3: Create a Virtual Environment
+## Run locally
+
+Use Python 3.10 or newer.
 
 ```bash
-python -m venv venv
+python -m venv .venv
 ```
 
-### Step 4: Activate the Virtual Environment
+Activate the environment:
 
-**Windows:**
+- Windows PowerShell: `.venv\\Scripts\\Activate.ps1`
+- macOS/Linux: `source .venv/bin/activate`
+
+Install dependencies:
 
 ```bash
-venv\Scripts\activate
+python -m pip install -r requirements.txt
 ```
 
-**Mac / Linux:**
+Set a strong secret key before starting the app. Do not commit it to GitHub.
 
-```bash
-source venv/bin/activate
-```
+- Windows PowerShell: `$env:SECRET_KEY = "replace-with-a-long-random-secret"`
+- macOS/Linux: `export SECRET_KEY="replace-with-a-long-random-secret"`
 
-### Step 5: Install Dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-### Step 6: Configure the Database
-
-Configure the database connection using the environment variables expected by the application.
-
-For PostgreSQL, make sure your database exists and the connection settings are correct.
-
-For SQLite, make sure the application is configured to use the local SQLite database.
-
-### Step 7: Initialize the Database
+For local SQLite testing:
 
 ```bash
 flask --app app init-db
-```
-
-This initializes the database tables and inserts the sample products and customers configured by the application.
-
-### Step 8: Run the Application
-
-```bash
+flask --app app create-user owner "Owner / Inventory Manager"
+flask --app app create-user cashier Cashier
+flask --app app create-user baker "Master Baker"
 flask --app app run
 ```
 
-### Step 9: Open the Website
+The CLI prompts for each account password. Open the local URL printed by Flask.
 
-Open your browser and visit:
+For PostgreSQL, set `DATABASE_URL` to the PostgreSQL connection string before running `init-db`. The app converts standard `postgresql://` and legacy `postgres://` URLs to the psycopg driver form.
 
-```text
-http://127.0.0.1:5000
-```
+## Security and permissions
 
-BakeTrack should now be running locally.
+- Every POST request requires a session CSRF token, including JSON POS requests.
+- Five failed login attempts for a username/IP pair trigger a 15-minute lockout.
+- `SECRET_KEY` is required; there is no hard-coded fallback.
+- Calendar event writes are checked on the server and restricted to the Owner / Inventory Manager.
+- After login, the Owner / Inventory Manager opens the Dashboard, the Cashier opens Sales, and the Master Baker opens Ingredients.
+- Product, customer, supplier, inventory, and sale-management write routes enforce owner permissions server-side.
+- Passwords are stored as secure hashes.
 
-## 7. Project Structure
+## Inventory and sales policy
 
-```text
-BakeTrack/
-│
-├── app.py
-├── requirements.txt
-├── README.md
-│
-├── templates/
-│   ├── base.html
-│   ├── login.html
-│   ├── dashboard.html
-│   ├── sales.html
-│   ├── inventory.html
-│   └── other_pages.html
-│
-├── static/
-│   ├── css/
-│   │   └── style.css
-│   │
-│   └── js/
-│       └── sales.js
-│
-└── create_table.sql
-```
+The supplied product dataset tracks historical `quantity_sold` and `total_sales`; it is not stock-on-hand.
 
-## 8. Important Notes and Limitations
+A sale reduces inventory only when there is an inventory record whose category is **Finished Products** and whose item name matches the sold product name. Ingredient quantities are not automatically deducted because the supplied project has no recipe-to-ingredient mapping. This avoids guessing ingredient consumption. Each stock delivery, adjustment, sale deduction, and cancellation reversal is recorded in `InventoryMovement`.
 
-- The system is designed based on BakeBoss Bakeshop's operational workflow.
-- Actual historical financial logbooks and sales records were not collected to protect business confidentiality and customer privacy.
-- Synthetic test data is used for functionality testing.
-- Credit transactions require a registered customer and are subject to the configured credit limit.
-- Customer balances are calculated using recorded credit sales and payments.
-- The current product records store quantity sold and total sales. Automatic inventory deduction based on ingredient recipes is not yet implemented.
+## Database note
 
-## 9. Deployment
+`flask init-db` creates missing tables but does not alter existing tables or delete data. This update adds new tables for login attempts, inventory movement history, sale status, and sale audit records. Back up the database before deployment or updating an existing live database.
 
-BakeTrack can be deployed using [Render](https://render.com/).
+## Deployment
 
-1. Push the project to GitHub.
-2. Connect the GitHub repository to Render.
-3. Configure the required environment variables.
-4. Configure the production database.
-5. Set the appropriate build and start commands.
-6. Deploy the application.
-
-Never upload database passwords, secret keys, or other sensitive credentials to GitHub.
-
-## 10. Contributors
-
-| Member | Contribution |
-|---|---|
-| Naldo, Ella (BilatSmasher)| Project Leader / Backend Development Lead |
-| Sastrellas, Nichole (choledewberry) | Database Design/ Testing and Evaluation |
-| Salcedo, Kelly (CuriousCardinal) | Frontend Development Lead|
-| Balabag, Ashley (ashlybalabag5-cyber) | Documentation/Paper Lead|
-| Casano, Kazandra (kilimce) | Design Documentor |
-
-Replace the sample names and contributions with your actual group members.
-
-## 11. Project Information
-
-Project Title: BakeTrack: A Sales, Inventory, and Credit Management System for BakeBoss Bakeshop
-
-Institution: University of Science and Technology of Southern Philippines (USTP)
-
-Course: Fundamentals of Database
-
-Section: CS2B
-
----
-
-Developed as an academic project for BakeBoss Bakeshop.
+Configure `SECRET_KEY`, `DATABASE_URL`, and account credentials as environment variables in your hosting provider. Keep all secrets out of source control. Use the production WSGI server (Gunicorn), not Flask's development server.
