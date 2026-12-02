@@ -24,21 +24,21 @@
   </div>
 
   <div class="stat">
-    <div class="stat-top">Total transactions</div>
-    <div class="stat-value">{{ sales_count }}</div>
-    <div class="stat-foot">All recorded sales</div>
+    <div class="stat-top">Today's transactions</div>
+    <div class="stat-value">{{ today_count }}</div>
+    <div class="stat-foot">Transactions recorded today</div>
   </div>
 
   <div class="stat">
-    <div class="stat-top">Products</div>
-    <div class="stat-value">{{ product_count }}</div>
-    <div class="stat-foot">Product catalog</div>
+    <div class="stat-top">Cash sales today</div>
+    <div class="stat-value">₱{{ '%.2f'|format(today_cash|float) }}</div>
+    <div class="stat-foot">Paid in cash</div>
   </div>
 
   <div class="stat">
-    <div class="stat-top">Inventory alerts</div>
-    <div class="stat-value">{{ low_items|length }}</div>
-    <div class="stat-foot">Low or out of stock</div>
+    <div class="stat-top">Credit sales today</div>
+    <div class="stat-value">₱{{ '%.2f'|format(today_credit|float) }}</div>
+    <div class="stat-foot">Recorded on customer credit</div>
   </div>
 
 </div>
