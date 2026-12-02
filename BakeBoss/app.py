@@ -773,5 +773,33 @@ def add_customer(name, credit_limit, phone):
     db.session.commit()
     click.echo(f"Added customer {name}.")
 
+
+
+@app.cli.command("demo-stock")
+@click.option("--quantity", default=50, type=click.IntRange(1, 10000), show_default=True)
+@click.option("--owner", default="owner", show_default=True)
+def demo_stock(quantity, owner):
+    """Initialize untouched sample products for local SQLite demonstrations only."""
+    if db.engine.url.get_backend_name() != "sqlite":
+        raise click.ClickException("Demo stock is restricted to local SQLite databases.")
+    user = User.query.filter_by(username=owner, role="Owner / Inventory Manager").first()
+    if user is None:
+        raise click.ClickException("Create the owner account first.")
+    seed_file = Path(__file__).with_name("product_seed.csv")
+    with seed_file.open(newline="", encoding="utf-8") as csv_file:
+        ids = {row["product_id"] for row in csv.DictReader(csv_file)}
+    rows = Product.query.filter(Product.product_id.in_(ids), Product.stock_quantity == 0).all()
+    rows = [p for p in rows if not InventoryMovement.query.filter_by(product_id=p.product_id).first()]
+    if not rows:
+        click.echo("No untouched zero-stock sample products found.")
+        return
+    click.confirm(f"Set {len(rows)} untouched sample products to {quantity} demo units each?", abort=True)
+    for product in rows:
+        product.stock_quantity = quantity
+        db.session.add(InventoryMovement(product_id=product.product_id, movement_type="Opening stock", quantity_change=quantity, balance_after=quantity, reference="Local demo setup", created_by=user.id))
+    db.session.commit()
+    click.echo(f"Initialized demo stock for {len(rows)} products.")
+
+
 if __name__ == "__main__":
     app.run(debug=True)
