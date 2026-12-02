@@ -1,23 +1,24 @@
 import os
 import csv
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation
 
 import click
-from flask import Flask, flash, jsonify, redirect, render_template, request, url_for
+from flask import Flask, flash, jsonify, redirect, render_template, request, url_for, session, abort
 from flask_login import LoginManager, UserMixin, current_user, login_required, login_user, logout_user
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import func
+from sqlalchemy import func, inspect, text
 from werkzeug.security import check_password_hash, generate_password_hash
+from flask_wtf.csrf import CSRFProtect, generate_csrf
 from functools import wraps
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
 if not app.config["SECRET_KEY"]:
-    if os.environ.get("APP_ENV") == "production":
-        raise RuntimeError("SECRET_KEY must be configured in production.")
-    app.config["SECRET_KEY"] = "local-development-only-change-this"
+    raise RuntimeError("SECRET_KEY environment variable is required. Set it before starting BakeBoss.")
+csrf = CSRFProtect(app)
 
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
     "DATABASE_URL", "sqlite:///bakeboss.db"
@@ -61,6 +62,7 @@ class Product(db.Model):
     unit_price = db.Column(db.Numeric(10, 2), nullable=False)
     quantity_sold = db.Column(db.Integer, nullable=False, default=0)
     total_sales = db.Column(db.Numeric(10, 2), nullable=False, default=0)
+    stock_quantity = db.Column(db.Integer, nullable=False, default=0)
 
 
 class Customer(db.Model):
@@ -145,6 +147,30 @@ class CalendarEvent(db.Model):
     notes = db.Column(db.String(255), default="")
 
 
+class InventoryMovement(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    inventory_item_id = db.Column(db.Integer, db.ForeignKey("inventory_item.id"), nullable=True)
+    product_id = db.Column(db.String(10), db.ForeignKey("sample_product_dataset.product_id"), nullable=True)
+    movement_type = db.Column(db.String(30), nullable=False)
+    quantity_change = db.Column(db.Numeric(12, 3), nullable=False)
+    balance_after = db.Column(db.Numeric(12, 3), nullable=False)
+    reference = db.Column(db.String(100), default="")
+    notes = db.Column(db.String(255), default="")
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_by = db.Column(db.Integer, db.ForeignKey("app_user.id"), nullable=False)
+    inventory_item = db.relationship("InventoryItem")
+    product = db.relationship("Product")
+    user = db.relationship("User")
+
+
+class LoginAttempt(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(80), nullable=False, index=True)
+    ip_address = db.Column(db.String(64), nullable=False, index=True)
+    attempted_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    succeeded = db.Column(db.Boolean, nullable=False, default=False)
+
+
 @login_manager.user_loader
 def load_user(user_id):
     return db.session.get(User, int(user_id))
@@ -159,10 +185,14 @@ def roles_required(*allowed_roles):
                 if request.path.startswith("/api/"):
                     return jsonify(error="You do not have permission to do that."), 403
                 flash("Your account does not have permission to access that page.", "error")
-                return redirect(url_for("sales"))
+                return redirect(url_for(role_landing(current_user.role)))
             return view(*args, **kwargs)
         return wrapped
     return decorator
+
+
+def role_landing(role):
+    return {"Owner / Inventory Manager": "dashboard", "Cashier": "dashboard", "Master Baker": "ingredients"}.get(role, "dashboard")
 
 
 SALES_ROLES = ("Owner / Inventory Manager", "Cashier")
@@ -182,13 +212,13 @@ def customer_balance(customer_id):
 @app.context_processor
 def inject_inventory_alerts():
     if not current_user.is_authenticated:
-        return {"inventory_alert_count": 0, "inventory_alert_items": []}
+        return {"inventory_alert_count": 0, "inventory_alert_items": [], "csrf_token": generate_csrf}
     try:
         rows = InventoryItem.query.order_by(InventoryItem.item_name).all()
         alerts = [item for item in rows if item.stock_status != "In stock"]
-        return {"inventory_alert_count": len(alerts), "inventory_alert_items": alerts}
+        return {"inventory_alert_count": len(alerts), "inventory_alert_items": alerts, "csrf_token": generate_csrf}
     except Exception:
-        return {"inventory_alert_count": 0, "inventory_alert_items": []}
+        return {"inventory_alert_count": 0, "inventory_alert_items": [], "csrf_token": generate_csrf}
 
 
 def money(value):
@@ -209,21 +239,32 @@ def health():
 @app.route("/")
 def index():
     if current_user.is_authenticated:
-        return redirect(url_for("dashboard"))
+        return redirect(url_for(role_landing(current_user.role)))
     return redirect(url_for("login"))
 
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if current_user.is_authenticated:
-        return redirect(url_for("dashboard"))
+        return redirect(url_for(role_landing(current_user.role)))
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
+        ip = request.remote_addr or "unknown"
+        cutoff = datetime.utcnow() - __import__("datetime").timedelta(minutes=15)
+        recent_failures = LoginAttempt.query.filter_by(username=username, ip_address=ip, succeeded=False).filter(LoginAttempt.attempted_at >= cutoff).count()
+        if recent_failures >= 5:
+            flash("Too many failed login attempts. Try again in 15 minutes.", "error")
+            return render_template("login.html"), 429
         user = User.query.filter_by(username=username).first()
-        if user and user.check_password(password):
+        success = bool(user and user.check_password(password))
+        db.session.add(LoginAttempt(username=username[:80] or "unknown", ip_address=ip[:64], succeeded=success))
+        db.session.commit()
+        if success:
+            LoginAttempt.query.filter_by(username=username, ip_address=ip, succeeded=False).delete()
+            db.session.commit()
             login_user(user)
-            return redirect(url_for("sales"))
+            return redirect(url_for(role_landing(user.role)))
         flash("Incorrect username or password.", "error")
     return render_template("login.html")
 
@@ -238,13 +279,18 @@ def logout():
 @app.route("/dashboard")
 @roles_required(*ALL_ROLES)
 def dashboard():
-    today = datetime.utcnow().date()
-    day_start = datetime.combine(today, datetime.min.time())
-    day_end = datetime.combine(today, datetime.max.time())
-    today_sales = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(Sale.created_at >= day_start, Sale.created_at <= day_end).scalar()
+    local_now = datetime.now(ZoneInfo("Asia/Manila"))
+    today = local_now.date()
+    day_start = (local_now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(hours=8)).replace(tzinfo=None)
+    day_end = day_start + timedelta(days=1)
+    today_query = Sale.query.filter(Sale.created_at >= day_start, Sale.created_at < day_end)
+    today_sales = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(Sale.created_at >= day_start, Sale.created_at < day_end).scalar()
+    today_cash = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(Sale.created_at >= day_start, Sale.created_at < day_end, Sale.payment_method == "Cash").scalar()
+    today_credit = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(Sale.created_at >= day_start, Sale.created_at < day_end, Sale.payment_method == "Credit").scalar()
+    today_count = today_query.count()
     recent_sales = Sale.query.order_by(Sale.created_at.desc()).limit(6).all()
     low_items = [x for x in InventoryItem.query.all() if x.stock_status != "In stock"]
-    return render_template("dashboard.html", today_sales=today_sales, sales_count=Sale.query.count(),
+    return render_template("dashboard.html", today_sales=today_sales, today_cash=today_cash, today_credit=today_credit, today_count=today_count, sales_count=Sale.query.count(),
         product_count=Product.query.count(), low_items=low_items, recent_sales=recent_sales,
         inventory_count=InventoryItem.query.count())
 
@@ -262,11 +308,67 @@ def orders():
     return render_template("module_table.html", title="Orders", subtitle="Walk-in and on-call orders recorded through POS.", rows=rows, module="orders")
 
 
-@app.route("/products")
-@roles_required(*ALL_ROLES)
+@app.route("/products", methods=["GET", "POST"])
+@roles_required("Owner / Inventory Manager")
 def products_page():
+    if request.method == "POST":
+        try:
+            product_id = request.form.get("product_id", "").strip()
+            name = request.form.get("product_name", "").strip()
+            category = request.form.get("category", "").strip()
+            price = money(request.form.get("unit_price", ""))
+            stock = int(request.form.get("stock_quantity", "0"))
+            if not product_id or not name or not category or stock < 0:
+                raise ValueError("Complete all product fields with valid non-negative stock.")
+            product = db.session.get(Product, product_id)
+            if product:
+                product.product_name, product.category, product.unit_price = name, category, price
+                delta = stock - product.stock_quantity
+                product.stock_quantity = stock
+                if delta:
+                    db.session.add(InventoryMovement(product_id=product.product_id, movement_type="Stock adjustment", quantity_change=delta, balance_after=stock, reference="Product edit", created_by=current_user.id))
+            else:
+                product = Product(product_id=product_id, product_name=name, category=category, unit_price=price, quantity_sold=0, total_sales=0, stock_quantity=stock)
+                db.session.add(product)
+                if stock:
+                    db.session.flush()
+                    db.session.add(InventoryMovement(product_id=product.product_id, movement_type="Opening stock", quantity_change=stock, balance_after=stock, reference="Product setup", created_by=current_user.id))
+            db.session.commit()
+            flash("Product saved successfully.", "success")
+        except (ValueError, InvalidOperation) as exc:
+            db.session.rollback()
+            flash(str(exc), "error")
+        return redirect(url_for("products_page"))
     rows = Product.query.order_by(Product.product_name).all()
-    return render_template("module_table.html", title="Products", subtitle="Product catalog from your existing product dataset.", rows=rows, module="products")
+    return render_template("products.html", products=rows)
+
+
+@app.route("/customers", methods=["GET", "POST"])
+@roles_required("Owner / Inventory Manager")
+def customers_page():
+    if request.method == "POST":
+        try:
+            customer_id = request.form.get("customer_id", "").strip()
+            name = request.form.get("name", "").strip()
+            phone = request.form.get("phone", "").strip()
+            limit = money(request.form.get("credit_limit", "0"))
+            if not name:
+                raise ValueError("Customer name is required.")
+            customer = db.session.get(Customer, int(customer_id)) if customer_id else Customer(name=name, phone=phone, credit_limit=limit)
+            if customer_id and not customer:
+                raise ValueError("Customer not found.")
+            if limit < customer_balance(customer.id) if customer_id else False:
+                raise ValueError("Credit limit cannot be lower than the customer's current balance.")
+            customer.name, customer.phone, customer.credit_limit = name, phone, limit
+            db.session.add(customer)
+            db.session.commit()
+            flash("Customer saved successfully.", "success")
+        except (ValueError, InvalidOperation) as exc:
+            db.session.rollback()
+            flash(str(exc), "error")
+        return redirect(url_for("customers_page"))
+    customers = Customer.query.order_by(Customer.name).all()
+    return render_template("customers.html", customers=customers, balances={c.id: customer_balance(c.id) for c in customers})
 
 
 @app.route("/ingredients")
@@ -326,7 +428,12 @@ def reports():
     total = sum((Decimal(str(x.total)) for x in sales_rows), Decimal("0.00"))
     cash = sum((Decimal(str(x.total)) for x in sales_rows if x.payment_method == "Cash"), Decimal("0.00"))
     credit = sum((Decimal(str(x.total)) for x in sales_rows if x.payment_method == "Credit"), Decimal("0.00"))
-    return render_template("reports.html", sales_rows=sales_rows, total=total, cash=cash, credit=credit)
+    local_today = datetime.now(ZoneInfo("Asia/Manila")).date()
+    today_rows = [x for x in sales_rows if (x.created_at + timedelta(hours=8)).date() == local_today]
+    today_total = sum((Decimal(str(x.total)) for x in today_rows), Decimal("0.00"))
+    today_cash = sum((Decimal(str(x.total)) for x in today_rows if x.payment_method == "Cash"), Decimal("0.00"))
+    today_credit = sum((Decimal(str(x.total)) for x in today_rows if x.payment_method == "Credit"), Decimal("0.00"))
+    return render_template("reports.html", sales_rows=sales_rows, total=total, cash=cash, credit=credit, today_total=today_total, today_cash=today_cash, today_credit=today_credit, today_count=len(today_rows))
 
 
 @app.route("/settings", methods=["GET", "POST"])
@@ -381,12 +488,20 @@ def inventory():
                 raise ValueError
             item = InventoryItem.query.filter(func.lower(InventoryItem.item_name) == name.lower()).first()
             if item:
+                previous = Decimal(str(item.quantity_on_hand))
                 item.category, item.unit = category, unit
                 item.quantity_on_hand, item.reorder_level = quantity, reorder
+                delta = quantity - previous
+                if delta:
+                    db.session.add(InventoryMovement(inventory_item=item, movement_type="Stock adjustment", quantity_change=delta, balance_after=quantity, reference="Manual inventory update", created_by=current_user.id))
                 flash("Inventory item updated.", "success")
             else:
-                db.session.add(InventoryItem(item_name=name, category=category,
-                    unit=unit, quantity_on_hand=quantity, reorder_level=reorder))
+                item = InventoryItem(item_name=name, category=category,
+                    unit=unit, quantity_on_hand=quantity, reorder_level=reorder)
+                db.session.add(item)
+                db.session.flush()
+                if quantity:
+                    db.session.add(InventoryMovement(inventory_item=item, movement_type="Opening stock", quantity_change=quantity, balance_after=quantity, reference="Inventory setup", created_by=current_user.id))
                 flash("Inventory item added.", "success")
             db.session.commit()
         except (ValueError, InvalidOperation):
@@ -396,6 +511,31 @@ def inventory():
     items = InventoryItem.query.order_by(InventoryItem.item_name).all()
     return render_template("inventory.html", items=items,
         can_manage=current_user.role == "Owner / Inventory Manager")
+
+
+@app.route("/deliveries", methods=["GET", "POST"])
+@roles_required("Owner / Inventory Manager")
+def deliveries():
+    if request.method == "POST":
+        try:
+            item_id = int(request.form.get("inventory_item_id", ""))
+            quantity = Decimal(request.form.get("quantity", ""))
+            supplier = request.form.get("supplier", "").strip()
+            notes = request.form.get("notes", "").strip()
+            item = db.session.get(InventoryItem, item_id)
+            if not item or quantity <= 0:
+                raise ValueError("Choose an item and enter a delivery quantity greater than zero.")
+            item.quantity_on_hand = Decimal(str(item.quantity_on_hand)) + quantity
+            db.session.add(InventoryMovement(inventory_item_id=item.id, movement_type="Delivery", quantity_change=quantity, balance_after=item.quantity_on_hand, reference=supplier, notes=notes, created_by=current_user.id))
+            db.session.commit()
+            flash("Stock delivery recorded and inventory updated.", "success")
+        except (ValueError, InvalidOperation) as exc:
+            db.session.rollback()
+            flash(str(exc), "error")
+        return redirect(url_for("deliveries"))
+    items = InventoryItem.query.order_by(InventoryItem.item_name).all()
+    movements = InventoryMovement.query.order_by(InventoryMovement.created_at.desc()).limit(200).all()
+    return render_template("deliveries.html", items=items, movements=movements)
 
 
 @app.route("/inventory/<int:item_id>/adjust", methods=["POST"])
@@ -410,9 +550,13 @@ def adjust_inventory(item_id):
         reorder = Decimal(request.form.get("reorder_level", ""))
         if quantity < 0 or reorder < 0:
             raise ValueError
+        previous = Decimal(str(item.quantity_on_hand))
         item.quantity_on_hand = quantity
         item.reorder_level = reorder
         item.updated_at = datetime.utcnow()
+        delta = quantity - previous
+        if delta:
+            db.session.add(InventoryMovement(inventory_item=item, movement_type="Stock adjustment", quantity_change=delta, balance_after=quantity, reference="Manual stock adjustment", created_by=current_user.id))
         db.session.commit()
         flash("Stock quantity updated.", "success")
     except (ValueError, InvalidOperation):
@@ -471,7 +615,16 @@ def create_sale():
             contact_number=contact, payment_method=payment_method, total=total,
             created_by=current_user.id
         )
+        requested_stock = {}
         for product, quantity, unit_price, line_total in items:
+            requested_stock[product.product_id] = requested_stock.get(product.product_id, 0) + quantity
+        for product, requested_quantity in requested_stock.items():
+            stocked_product = db.session.get(Product, product)
+            if stocked_product.stock_quantity < requested_quantity:
+                raise ValueError(f"Insufficient finished-product stock for {stocked_product.product_name}. Available: {stocked_product.stock_quantity}.")
+        for product, quantity, unit_price, line_total in items:
+            product.stock_quantity -= quantity
+            db.session.add(InventoryMovement(product_id=product.product_id, movement_type="Sale", quantity_change=-quantity, balance_after=product.stock_quantity, reference=sale.order_number, notes="Automatic deduction from sale", created_by=current_user.id))
             sale.items.append(SaleItem(
                 product_id=product.product_id, product_name=product.product_name,
                 quantity=quantity, unit_price=unit_price, line_total=line_total
@@ -529,6 +682,10 @@ def customer_balances():
 def init_db():
     """Create tables and add sample products/customers if the database is empty."""
     db.create_all()
+    columns = {c["name"] for c in inspect(db.engine).get_columns("sample_product_dataset")}
+    if "stock_quantity" not in columns:
+        db.session.execute(text("ALTER TABLE sample_product_dataset ADD COLUMN stock_quantity INTEGER NOT NULL DEFAULT 0"))
+        db.session.commit()
     seed_file = Path(__file__).with_name("product_seed.csv")
     if seed_file.exists() and Product.query.count() == 0:
         with seed_file.open(newline="", encoding="utf-8") as csv_file:
@@ -539,7 +696,7 @@ def init_db():
                     category=row["category"],
                     unit_price=Decimal(row["unit_price"]),
                     quantity_sold=int(row["quantity_sold"]),
-                    total_sales=Decimal(row["total_sales"])
+                    total_sales=Decimal(row["total_sales"]), stock_quantity=0
                 ))
     if Customer.query.count() == 0:
         db.session.add_all([
