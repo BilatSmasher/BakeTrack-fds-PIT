@@ -1,120 +1,72 @@
 (function () {
-  const config = window.BAKEBOSS || {};
-  const products = config.productDetails || [];
-  const customers = config.customers || [];
-  let itemCount = 0;
-
-  function toast(message) {
-    const el = document.getElementById('toast');
-    if (!el) { alert(message); return; }
-    el.textContent = message;
-    el.classList.add('show');
-    clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => el.classList.remove('show'), 3500);
-  }
+  const token = document.querySelector('meta[name="csrf-token"]')?.content || '';
+  const money = value => '₱' + Number(value || 0).toFixed(2);
+  let saleItems = [];
 
   window.filterSales = function () {
-    const query = (document.getElementById('saleSearch')?.value || '').toLowerCase();
+    const q = (document.getElementById('saleSearch')?.value || '').toLowerCase();
     document.querySelectorAll('#salesTable tbody tr').forEach(row => {
-      row.hidden = !row.innerText.toLowerCase().includes(query);
+      row.style.display = row.innerText.toLowerCase().includes(q) ? '' : 'none';
     });
   };
 
   window.openSaleForm = function () {
     const modal = document.getElementById('saleModal');
-    if (!modal) return;
-    modal.classList.add('open');
-    const items = document.getElementById('saleItems');
-    if (items && !items.children.length) window.addSaleItem();
+    if (modal) { modal.style.display = 'flex'; if (!saleItems.length) window.addSaleItem(); }
   };
-
   window.closeSaleForm = function () {
-    document.getElementById('saleModal')?.classList.remove('open');
+    const modal = document.getElementById('saleModal');
+    if (modal) modal.style.display = 'none';
   };
-
   window.addSaleItem = function () {
-    const container = document.getElementById('saleItems');
-    if (!container) return;
-    const id = ++itemCount;
-    const row = document.createElement('div');
-    row.className = 'sale-item-row';
-    const options = products.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} — ₱${Number(p.price).toFixed(2)}</option>`).join('');
-    row.innerHTML = `<label>Product<select class="field sale-product" required><option value="">Choose product</option>${options}</select></label><label>Quantity<input class="field sale-quantity" type="number" min="1" step="1" value="1" required></label><label>Line total<input class="field sale-line-total" value="₱0.00" readonly></label><button type="button" class="btn sale-remove">Remove</button>`;
-    row.dataset.item = String(id);
-    container.appendChild(row);
-    row.querySelector('.sale-product').addEventListener('change', updateTotal);
-    row.querySelector('.sale-quantity').addEventListener('input', updateTotal);
-    row.querySelector('.sale-remove').addEventListener('click', () => { row.remove(); updateTotal(); });
-    updateTotal();
+    const products = window.BAKEBOSS?.productDetails || [];
+    if (!products.length) { alert('Add products before recording a sale.'); return; }
+    saleItems.push({ product_id: products[0].id, quantity: 1 });
+    renderSaleItems();
   };
-
-  function escapeHtml(value) {
-    return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  function renderSaleItems() {
+    const host = document.getElementById('saleItems');
+    if (!host) return;
+    host.innerHTML = saleItems.map((item, index) => {
+      const options = (window.BAKEBOSS?.productDetails || []).map(p => `<option value="${escapeHtml(p.id)}" ${String(p.id) === String(item.product_id) ? 'selected' : ''}>${escapeHtml(p.name)} — ${money(p.price)}</option>`).join('');
+      return `<div class="form-grid sale-line"><label>Product<select class="field" data-index="${index}" data-field="product_id">${options}</select></label><label>Quantity<input class="field" type="number" min="1" step="1" value="${item.quantity}" data-index="${index}" data-field="quantity"></label><button class="btn" type="button" data-remove="${index}">Remove</button></div>`;
+    }).join('');
+    host.querySelectorAll('[data-field]').forEach(el => el.addEventListener('change', () => {
+      const i = Number(el.dataset.index); saleItems[i][el.dataset.field] = el.dataset.field === 'quantity' ? Number(el.value) : el.value; updateTotal();
+    }));
+    host.querySelectorAll('[data-remove]').forEach(el => el.addEventListener('click', () => { saleItems.splice(Number(el.dataset.remove), 1); renderSaleItems(); }));
+    updateTotal();
   }
-
   function updateTotal() {
-    let total = 0;
-    document.querySelectorAll('#saleItems .sale-item-row').forEach(row => {
-      const product = products.find(p => String(p.id) === row.querySelector('.sale-product').value);
-      const quantity = Math.max(0, parseInt(row.querySelector('.sale-quantity').value, 10) || 0);
-      const line = product ? Number(product.price) * quantity : 0;
-      row.querySelector('.sale-line-total').value = `₱${line.toFixed(2)}`;
-      total += line;
-    });
-    const totalEl = document.getElementById('saleTotal');
-    if (totalEl) totalEl.textContent = `₱${total.toFixed(2)}`;
+    const total = saleItems.reduce((sum, item) => {
+      const product = window.BAKEBOSS?.productDetails?.find(p => String(p.id) === String(item.product_id));
+      return sum + (product ? product.price * Number(item.quantity || 0) : 0);
+    }, 0);
+    const output = document.getElementById('saleTotal'); if (output) output.textContent = money(total);
   }
-
+  function escapeHtml(value) { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
   window.fillCustomer = function () {
     const id = document.getElementById('customerId')?.value;
-    const customer = customers.find(c => String(c.id) === String(id));
-    if (!customer) return;
-    document.getElementById('customerName').value = customer.name || '';
-    document.getElementById('contactNumber').value = customer.phone || '';
+    const customer = (window.BAKEBOSS?.customers || []).find(c => String(c.id) === String(id));
+    if (customer) { document.getElementById('customerName').value = customer.name; document.getElementById('contactNumber').value = customer.phone; }
   };
-
-  window.toggleCustomerFields = function () {
-    const credit = document.getElementById('paymentMethod')?.value === 'Credit';
-    const hint = document.querySelector('#saleModal .muted.small');
-    if (hint) hint.textContent = credit
-      ? 'Credit sales require a registered customer and must stay within the customer credit limit.'
-      : 'Choose a registered customer if you want to save their details with this sale.';
-  };
-
+  window.toggleCustomerFields = function () {};
   window.submitSale = async function () {
-    const rows = [...document.querySelectorAll('#saleItems .sale-item-row')];
-    const items = rows.map(row => ({
-      product_id: row.querySelector('.sale-product').value,
-      quantity: Number(row.querySelector('.sale-quantity').value)
-    }));
-    if (!items.length || items.some(item => !item.product_id || !Number.isInteger(item.quantity) || item.quantity < 1)) {
-      toast('Choose a product and enter a valid quantity for every row.');
-      return;
-    }
+    const button = document.querySelector('#saleModal .modal-foot .btn.primary');
+    if (button) button.disabled = true;
     const payload = {
       order_type: document.getElementById('orderType').value,
       payment_method: document.getElementById('paymentMethod').value,
       customer_id: document.getElementById('customerId').value || null,
-      customer_name: document.getElementById('customerName').value.trim(),
-      contact_number: document.getElementById('contactNumber').value.trim(),
-      items
+      customer_name: document.getElementById('customerName').value,
+      contact_number: document.getElementById('contactNumber').value,
+      items: saleItems
     };
     try {
-      const response = await fetch('/api/sales', {
-        method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)
-      });
+      const response = await fetch('/api/sales', {method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':token}, body:JSON.stringify(payload)});
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Unable to save sale.');
-      toast(`Sale ${result.order_number} recorded successfully.`);
-      window.location.reload();
-    } catch (error) {
-      toast(error.message || 'Unable to save sale.');
-    }
+      if (!response.ok) throw new Error(result.error || 'Unable to record sale.');
+      alert(`Sale ${result.order_number} recorded successfully.`); window.location.reload();
+    }catch(error) { alert(error.message); if (button) button.disabled = false; }
   };
-
-  document.addEventListener('DOMContentLoaded', () => {
-    const modal = document.getElementById('saleModal');
-    modal?.addEventListener('click', event => { if (event.target === modal) window.closeSaleForm(); });
-    window.toggleCustomerFields();
-  });
 })();
