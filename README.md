@@ -1,27 +1,82 @@
-# BakeBoss — Bakery Management System
+# BakeTrack | BakeBoss Bakery Management System
 
-BakeBoss is a Flask bakery-management application using Flask-Login, Flask-SQLAlchemy, and PostgreSQL. SQLite is supported for local development.
+BakeBoss is a bakery management application developed using Python, Flask, Flask-Login, Flask-SQLAlchemy, and PostgreSQL. SQLite is also supported for local development.
 
-## Included modules
+The system provides a centralized platform for managing bakery operations, including sales, products, customers, inventory, ingredients, suppliers, calendar events, and business reports.
 
-- Dashboard with Philippine-time daily sales and stock alerts
-- POS for walk-in/on-call sales, cash/credit payments, and multiple products
-- Sales history, item-quantity and order-detail editing, cancellation status, and audit history
-- Product and customer management, including customer credit limits
-- Inventory records, deliveries, adjustments, deletion, and stock movement history
-- Calendar event creation, editing, and deletion
-- Supplier creation, editing, and deletion
-- Reports with a daily summary based on Asia/Manila time and CSV export
-- Password settings and role-based access checks
+---
 
-## Project structure
+## Group Members
 
-```text
+| GitHub Username | Group Member Name | Role / Contribution |
+|---|---|---|
+| BilatSmasher | Naldo, Ella Lois O. | [Add contribution] |
+| Ash | Salcedo, Kelly G. | [Add contribution] |
+| [Add username] | Sastrellas, Mary Nichole | [Add contribution] |
+| [Add username] | Balabag, Ashly M. | [Add contribution] |
+| [Add username] | Casano, Kazandra Louie M. | [Add contribution] |
+
+---
+
+## Features and Included Modules
+
+| Module | Description |
+|---|---|
+| **Dashboard** | Displays Philippine-time daily sales and stock alerts. |
+| **POS (Point of Sale)** | Records walk-in and on-call sales, cash and credit payments, and multiple products per transaction. |
+| **Sales History** | Provides transaction history, item-quantity and order-detail editing, cancellation status, and audit history. |
+| **Products** | Supports bakery product management. |
+| **Customers** | Manages customer records and credit limits. |
+| **Inventory** | Manages inventory records, deliveries, adjustments, deletion, and stock movement history. |
+| **Ingredients** | Provides access to ingredient inventory records. |
+| **Calendar** | Supports calendar event creation, editing, and deletion. |
+| **Suppliers** | Supports supplier creation, editing, and deletion. |
+| **Reports** | Provides daily sales summaries based on Asia/Manila time and CSV export. |
+| **Settings** | Provides password settings and role-based access checks. |
+
+## User Roles and Permissions
+
+BakeBoss implements role-based access control for three user roles:
+
+- **Owner / Inventory Manager** – Access to management features and restricted administrative operations.
+- **Cashier** – Access to assigned sales-related features.
+- **Master Baker** – Access to assigned ingredient and inventory-related features.
+
+The application uses server-side permission checks to restrict unauthorized operations.
+
+---
+
+## Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| Python | Main programming language |
+| Flask | Web application framework |
+| Flask-Login | User authentication and session management |
+| Flask-SQLAlchemy | Database interaction and ORM |
+| PostgreSQL | Primary database |
+| SQLite | Local development database |
+| HTML, CSS, JavaScript | Frontend development |
+| Gunicorn | Production WSGI server |
+| Render | Application hosting and deployment |
+
+---
+
+## Project Structure
+
 BakeBoss/
-├── app.py
-├── product_seed.csv
-├── requirements.txt
-├── README.md
+├── DataSet/
+│   └── static/
+│       ├── css/
+│       ├── js/
+│       ├── templates/
+│       └── create_inventory_item.sql
+│
+├── static/
+│   ├── css/
+│   ├── js/
+│   └── bakery-display.jpg
+│
 ├── templates/
 │   ├── base.html
 │   ├── dashboard.html
@@ -31,78 +86,131 @@ BakeBoss/
 │   ├── reports.html
 │   ├── sales.html
 │   └── settings.html
-└── static/
-    ├── css/
-    │   └── style.css
-    └── js/
-        └── sales.js
-```
+│
+├── .gitignore
+├── README.md
+├── app.py
+├── postgresql_sales_schema.sql
+├── product_seed.csv
+├── requirements.txt
+├── dataset
+└── render.yaml
 
-## Clone the repository
+---
 
-```bash
-git clone https://github.com/BilatSmasher/BakeTrack-fds-PIT.git
-cd BakeTrack-fds-PIT
-```
+## Installation and Setup
 
-## Run locally
+### 1. Clone the Repository
+
+    git clone https://github.com/BilatSmasher/BakeTrack-fds-PIT.git
+    cd BakeTrack-fds-PIT
+
+### 2. Create a Virtual Environment
 
 Use Python 3.10 or newer.
 
-```bash
-python -m venv .venv
-```
+    python -m venv .venv
 
-Activate the environment:
+### 3. Activate the Virtual Environment
 
-- Windows PowerShell: `.venv\\Scripts\\Activate.ps1`
-- macOS/Linux: `source .venv/bin/activate`
+Windows PowerShell:
 
-Install dependencies:
+    .venv\Scripts\Activate.ps1
 
-```bash
-python -m pip install -r requirements.txt
-```
+macOS/Linux:
 
-Set a strong secret key before starting the app. Do not commit it to GitHub.
+    source .venv/bin/activate
 
-- Windows PowerShell: `$env:SECRET_KEY = "replace-with-a-long-random-secret"`
-- macOS/Linux: `export SECRET_KEY="replace-with-a-long-random-secret"`
+### 4. Install Dependencies
+
+    python -m pip install -r requirements.txt
+
+### 5. Configure the Secret Key
+
+Set a strong secret key before starting the application. Never commit secret keys or passwords to GitHub.
+
+Windows PowerShell:
+
+    $env:SECRET_KEY = "replace-with-a-long-random-secret"
+
+macOS/Linux:
+
+    export SECRET_KEY="replace-with-a-long-random-secret"
+
+### 6. Initialize the Database
 
 For local SQLite testing:
 
-```bash
-flask --app app init-db
-flask --app app create-user owner "Owner / Inventory Manager"
-flask --app app create-user cashier Cashier
-flask --app app create-user baker "Master Baker"
-flask --app app run
-```
+    flask --app app init-db
 
-The CLI prompts for each account password. Open the local URL printed by Flask.
+### 7. Create User Accounts
 
-For PostgreSQL, set `DATABASE_URL` to the PostgreSQL connection string before running `init-db`. The app converts standard `postgresql://` and legacy `postgres://` URLs to the psycopg driver form.
+    flask --app app create-user owner "Owner / Inventory Manager"
+    flask --app app create-user cashier Cashier
+    flask --app app create-user baker "Master Baker"
 
-## Security and permissions
+The CLI prompts for each account password.
 
-- Every POST request requires a session CSRF token, including JSON POS requests.
-- Five failed login attempts for a username/IP pair trigger a 15-minute lockout.
-- `SECRET_KEY` is required; there is no hard-coded fallback.
-- Calendar event writes are checked on the server and restricted to the Owner / Inventory Manager.
-- After login, the Owner / Inventory Manager opens the Dashboard, the Cashier opens Sales, and the Master Baker opens Ingredients.
-- Product, customer, supplier, inventory, and sale-management write routes enforce owner permissions server-side.
-- Passwords are stored as secure hashes.
+### 8. Run the Application
 
-## Inventory and sales policy
+    flask --app app run
 
-The supplied product dataset tracks historical `quantity_sold` and `total_sales`; it is not stock-on-hand.
+Open the local URL printed by Flask in your browser.
 
-A sale reduces inventory only when there is an inventory record whose category is **Finished Products** and whose item name matches the sold product name. Ingredient quantities are not automatically deducted because the supplied project has no recipe-to-ingredient mapping. This avoids guessing ingredient consumption. Each stock delivery, adjustment, sale deduction, and cancellation reversal is recorded in `InventoryMovement`.
+---
 
-## Database note
+## PostgreSQL Configuration
 
-`flask init-db` creates missing tables but does not alter existing tables or delete data. This update adds new tables for login attempts, inventory movement history, sale status, and sale audit records. Back up the database before deployment or updating an existing live database.
+PostgreSQL is the primary database for BakeBoss.
 
-## Deployment
+Before initializing the database, configure the DATABASE_URL environment variable with your PostgreSQL connection string.
 
-Configure `SECRET_KEY`, `DATABASE_URL`, and account credentials as environment variables in your hosting provider. Keep all secrets out of source control. Use the production WSGI server (Gunicorn), not Flask's development server.
+The application supports standard postgresql:// and legacy postgres:// connection strings by converting them to the psycopg driver form.
+
+SQLite is supported for local development and testing.
+
+---
+
+## Security and Permissions
+
+BakeBoss includes the following security features:
+
+- CSRF Protection: Every POST request requires a session CSRF token, including JSON POS requests.
+- Login Attempt Protection: Five failed login attempts for a username/IP pair trigger a 15-minute lockout.
+- Secret Key Protection: SECRET_KEY is required, with no hard-coded fallback.
+- Role-Based Access Control: Restricted operations are checked on the server.
+- Calendar Permissions: Calendar event writes are restricted to the Owner / Inventory Manager.
+- Role-Specific Landing Pages: After login, the Owner / Inventory Manager opens the Dashboard, the Cashier opens Sales, and the Master Baker opens Ingredients.
+- Protected Management Routes: Product, customer, supplier, inventory, and sale-management write routes enforce owner permissions server-side.
+- Password Security: Passwords are stored as secure hashes.
+
+---
+
+## Inventory and Sales Policy
+
+The supplied product dataset tracks historical quantity_sold and total_sales. These values do not represent current stock-on-hand.
+
+A sale reduces inventory only when there is an inventory record whose category is Finished Products and whose item name matches the sold product name.
+
+Ingredient quantities are not automatically deducted because the supplied project does not include a recipe-to-ingredient mapping. This prevents the application from guessing ingredient consumption.
+
+Each stock delivery, adjustment, sale deduction, and cancellation reversal is recorded in InventoryMovement.
+
+---
+
+## Database Notes
+
+The command:
+
+    flask --app app init-db
+
+creates missing database tables but does not alter existing tables or delete existing data.
+
+Database updates include additional tables for:
+
+- Login attempts
+- Inventory movement history
+- Sale status
+- Sale audit records
+
+---
