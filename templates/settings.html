@@ -1,0 +1,81 @@
+
+{% extends "base.html" %}
+
+{% block content %}
+
+<section class="panel settings-panel">
+
+    <div class="panel-head">
+        <h3>Account Settings</h3>
+        <p class="muted">Manage your account information and password.</p>
+    </div>
+
+    <div class="panel-body">
+
+        <div class="settings-account-info">
+            <div class="settings-info-item">
+                <span class="settings-label">Username</span>
+                <strong>{{ current_user.username }}</strong>
+            </div>
+
+            <div class="settings-info-item">
+                <span class="settings-label">Account Role</span>
+                <strong>{{ current_user.role }}</strong>
+            </div>
+        </div>
+
+        <div class="settings-divider"></div>
+
+        <div class="settings-password-heading">
+            <h4>Change Password</h4>
+            <p class="muted">
+                Update your password regularly to help keep your account secure.
+            </p>
+        </div>
+
+        <form method="post" class="settings-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <label for="current_password">
+                Current Password
+                <input
+                    class="field"
+                    type="password"
+                    id="current_password"
+                    name="current_password"
+                    placeholder="Enter your current password"
+                    autocomplete="current-password"
+                    required
+                >
+            </label>
+
+            <label for="new_password">
+                New Password
+                <input
+                    class="field"
+                    type="password"
+                    id="new_password"
+                    name="new_password"
+                    minlength="8"
+                    placeholder="Enter your new password"
+                    autocomplete="new-password"
+                    required
+                >
+                <small class="muted">
+                    Must contain at least 8 characters.
+                </small>
+            </label>
+
+            <div class="settings-actions">
+                <button type="submit" class="btn primary">
+                    Update Password
+                </button>
+            </div>
+
+        </form>
+
+    </div>
+
+</section>
+
+{% endblock %}

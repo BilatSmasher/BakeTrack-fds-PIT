@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="sub">Sales performance based on recorded POS transactions.</div>
+
+
+<h3>Today's sales summary</h3>
+<div class="grid">
+  <div class="stat">
+    <div class="stat-top">Daily revenue</div>
+    <div class="stat-value">₱{{ '%.2f'|format(today_total|float) }}</div>
+  </div>
+  <div class="stat">
+    <div class="stat-top">Transactions</div>
+    <div class="stat-value">{{ today_count }}</div>
+  </div>
+  <div class="stat">
+    <div class="stat-top">Cash sales</div>
+    <div class="stat-value">₱{{ '%.2f'|format(today_cash|float) }}</div>
+  </div>
+  <div class="stat">
+    <div class="stat-top">Credit sales</div>
+    <div class="stat-value">₱{{ '%.2f'|format(today_credit|float) }}</div>
+  </div>
+</div>
+
+<!-- All-time summary -->
+<div class="grid">
+  <div class="stat">
+    <div class="stat-top">Gross sales</div>
+    <div class="stat-value">₱{{ '%.2f'|format(total|float) }}</div>
+    <div class="stat-foot">All recorded transactions</div>
+  </div>
+  <div class="stat">
+    <div class="stat-top">Cash sales</div>
+    <div class="stat-value">₱{{ '%.2f'|format(cash|float) }}</div>
+    <div class="stat-foot">Paid in cash</div>
+  </div>
+  <div class="stat">
+    <div class="stat-top">Credit sales</div>
+    <div class="stat-value">₱{{ '%.2f'|format(credit|float) }}</div>
+    <div class="stat-foot">Recorded on customer credit</div>
+  </div>
+  <div class="stat">
+    <div class="stat-top">Transactions</div>
+    <div class="stat-value">{{ sales_rows|length }}</div>
+    <div class="stat-foot">Sales records</div>
+  </div>
+</div>
+
+
+<section class="panel">
+  <div class="panel-head">
+    <h3>Sales report</h3>
+    <button class="btn" onclick="exportReport()">Export CSV</button>
+  </div>
+
+  <div class="table-scroll">
+    <table id="reportTable">
+      <thead>
+        <tr>
+          <th>Order</th>
+          <th>Date</th>
+          <th>Customer</th>
+          <th>Payment</th>
+          <th>Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in sales_rows %}
+        <tr>
+          <td>{{ s.order_number }}</td>
+          <td>{{ s.created_at.strftime('%b %d, %Y %I:%M %p') }}</td>
+          <td>{{ s.customer_name or '—' }}</td>
+          <td>{{ s.payment_method }}</td>
+          <td>₱{{ '%.2f'|format(s.total|float) }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="5" class="empty">No sales data yet.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script>
+  function exportReport() {
+    const rows = [...document.querySelectorAll('#reportTable tr')].map(row =>
+      [...row.children]
+        .map(cell => '"' + cell.innerText.replaceAll('"', '""') + '"')
+        .join(',')
+    );
+
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' }));
+    link.download = 'bakeboss-sales-report.csv';
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
+</script>
+{% endblock %}

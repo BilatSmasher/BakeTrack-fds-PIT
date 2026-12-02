@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BakeBoss — Login</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body class="login-split-body">
+
+  <main class="login-split">
+
+    <section class="login-image-side">
+      <img
+        src="{{ url_for('static', filename='bakery-display.jpg') }}"
+        alt="BakeBoss Bakery"
+      >
+    <div class="photo-caption"><span>BAKEBOSS BAKESHOP</span><h2>Made for the<br>daily grind.</h2><p>Sales, stock and everything in between.</p></div></section>
+
+    <section class="login-form-side">
+      <div class="login-card">
+
+        <div class="brand-name">Bake<span>Boss</span></div><div class="login-eyebrow">BAKETRACK / STAFF WORKSPACE</div>
+
+        <h1>Welcome back.</h1>
+        <p class="muted">Sign in to manage your bakery, one day at a time.</p>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% for category, message in messages %}
+            <div class="notice">{{ message }}</div>
+          {% endfor %}
+        {% endwith %}
+
+        <form method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+          <label>
+            Username
+            <input class="field" name="username" autocomplete="username" required>
+          </label>
+
+          <label>
+            Password
+            <div class="password-wrap"><input class="field" id="loginPassword" type="password" name="password" autocomplete="current-password" required><button type="button" class="password-toggle" onclick="const p=document.getElementById('loginPassword'); p.type=p.type==='password'?'text':'password'; this.textContent=p.type==='password'?'Show':'Hide';" >Show</button></div>
+          </label>
+
+          <button class="btn primary full" type="submit">
+            Log in
+          </button>
+
+        </form>
+      </div>
+    </section>
+
+  </main>
+
+</body>
+</html>
