@@ -1045,7 +1045,6 @@ tbody tr:hover {
   border-radius: 6px;
 }
 
-/* Right Cart Panel */
 .pos-cart-panel {
   position: sticky;
   top: 20px;
@@ -1196,4 +1195,60 @@ tbody tr:hover {
   .pos-product-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+
+.login-split-body {
+    min-height: 100vh;
+    background: var(--wash);
+}
+
+.login-split {
+    min-height: 100vh;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+}
+
+.login-image-side {
+    min-height: 100vh;
+    overflow: hidden;
+}
+
+.login-image-side img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.login-form-side {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 30px;
+}
+
+.login-form-side .login-card {
+    width: min(390px, 100%);
+}
+
+
+@media (max-width: 768px) {
+    .login-split {
+        grid-template-columns: 1fr;
+    }
+
+    .login-image-side {
+        min-height: 260px;
+        height: 35vh;
+    }
+
+    .login-form-side {
+        padding: 24px 16px;
+    }
+
+    .login-form-side .login-card {
+        width: 100%;
+        max-width: 390px;
+    }
 }
