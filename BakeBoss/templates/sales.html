@@ -1,141 +1,15 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="toolbar">
-  <div>
-    <div class="sub">Select bakery items on the left and complete Walk-in or On-call orders on the right.</div>
-  </div>
+  <div><div class="sub">Record walk-in and on-call orders, and review sales transactions.</div></div>
+  {% if can_record %}<button class="btn primary" onclick="openSaleForm()">＋ Record sale</button>{% endif %}
 </div>
-
-{% if can_record %}
-<div class="pos-workspace">
-  <!-- LEFT PANEL: Product Grid & Category Filter -->
-  <section class="pos-catalog-panel">
-    <div class="pos-catalog-header">
-      <div class="pos-search-row">
-        <h3>Menu</h3>
-        <input class="field pos-search-input" id="posProductSearch" placeholder="Search bread, cake, drink..." oninput="filterPosProducts()">
-      </div>
-      <div class="pos-category-pills" id="posCategoryPills">
-        <button type="button" class="pos-pill active" onclick="setPosCategory('All', this)">All Menu</button>
-        {% set cats = [] %}
-        {% for p in products %}
-          {% if p.category and p.category not in cats %}
-            {% set _ = cats.append(p.category) %}
-            <button type="button" class="pos-pill" onclick="setPosCategory('{{ p.category }}', this)">{{ p.category }}</button>
-          {% endif %}
-        {% endfor %}
-      </div>
-    </div>
-
-    <div class="pos-product-grid" id="posProductGrid">
-      {% for p in products %}
-      <div class="pos-product-card"
-           data-id="{{ p.product_id }}"
-           data-name="{{ p.product_name }}"
-           data-category="{{ p.category or 'Uncategorized' }}"
-           data-price="{{ '%.2f'|format(p.unit_price|float) }}"
-           onclick="addToPosCart('{{ p.product_id }}')">
-        <div class="pos-card-thumb cat-{{ (p.category or 'default')|lower|replace(' ', '-') }}">
-          {% if 'bread' in (p.category or '')|lower %}
-            <span class="pos-emoji">🥐</span>
-          {% elif 'dessert' in (p.category or '')|lower %}
-            <span class="pos-emoji">🍰</span>
-          {% elif 'beverage' in (p.category or '')|lower or 'drink' in (p.category or '')|lower %}
-            <span class="pos-emoji">🥤</span>
-          {% else %}
-            <span class="pos-emoji">🧺</span>
-          {% endif %}
-          <span class="pos-cat-tag">{{ p.category or 'Item' }}</span>
-        </div>
-        <div class="pos-card-body">
-          <div class="pos-card-title">{{ p.product_name }}</div>
-          <div class="pos-card-footer">
-            <span class="pos-card-price">₱{{ '%.2f'|format(p.unit_price|float) }}</span>
-            <span class="pos-add-badge">+ Add</span>
-          </div>
-        </div>
-      </div>
-      {% else %}
-      <div class="empty">No products available in the database.</div>
-      {% endfor %}
-    </div>
-  </section>
-
-  <!-- RIGHT PANEL: Live Order Cart & Checkout -->
-  <aside class="pos-cart-panel">
-    <div class="pos-cart-header">
-      <div>
-        <h3>Current Order</h3>
-        <span class="muted small">BR1–BR8 Verified Checkout</span>
-      </div>
-      <button type="button" class="link-btn danger-text" onclick="clearPosCart()">Clear All</button>
-    </div>
-
-    <div class="pos-order-meta">
-      <div class="pos-meta-row">
-        <label>Order Type
-          <select class="field" id="orderType">
-            <option value="Walk-in">Walk-in</option>
-            <option value="On-call">On-call</option>
-          </select>
-        </label>
-        <label>Payment
-          <select class="field" id="paymentMethod" onchange="handlePosPaymentChange()">
-            <option value="Cash">Cash</option>
-            <option value="Credit">Credit</option>
-          </select>
-        </label>
-      </div>
-
-      <label>Registered Customer <span class="muted small" id="creditReqBadge">(Optional for Cash)</span>
-        <select class="field" id="customerId" onchange="fillPosCustomer()">
-          <option value="">No registered customer</option>
-          {% for c in customers %}
-            <option value="{{ c.id }}" data-name="{{ c.name }}" data-phone="{{ c.phone or '' }}" data-avail="{{ [c.credit_limit|float - c.balance|float, 0]|max }}">
-              {{ c.name }} (Avail: ₱{{ '%.2f'|format([c.credit_limit|float - c.balance|float, 0]|max) }})
-            </option>
-          {% endfor %}
-        </select>
-      </label>
-
-      <div class="pos-meta-row">
-        <label>Customer Name
-          <input class="field" id="customerName" placeholder="Optional for walk-in">
-        </label>
-        <label>Contact No.
-          <input class="field" id="contactNumber" placeholder="09XX-XXX-XXXX">
-        </label>
-      </div>
-    </div>
-
-    <div class="pos-cart-items" id="posCartItems">
-      <div class="pos-cart-empty">Click any product card on the left to start an order.</div>
-    </div>
-
-    <div class="pos-cart-footer">
-      <div class="pos-summary-line">
-        <span>Items (<b id="posItemCount">0</b>)</span>
-        <span class="muted">Prices locked at sale</span>
-      </div>
-      <div class="pos-total-row">
-        <span>Total</span>
-        <strong id="saleTotal">₱0.00</strong>
-      </div>
-      <button type="button" class="btn primary full pos-checkout-btn" onclick="submitPosOrder()">Complete Sale</button>
-    </div>
-  </aside>
-</div>
-{% endif %}
-
-<!-- Summary KPIs -->
-<div class="grid" style="margin-top: 24px;">
+<div class="grid">
   <div class="stat"><div class="stat-top">Recorded transactions</div><div class="stat-value">{{ sales|length }}</div><div class="stat-foot">Latest 100 records</div></div>
   <div class="stat"><div class="stat-top">Walk-in orders</div><div class="stat-value">{{ sales|selectattr('order_type','equalto','Walk-in')|list|length }}</div><div class="stat-foot">In-person orders</div></div>
   <div class="stat"><div class="stat-top">On-call orders</div><div class="stat-value">{{ sales|selectattr('order_type','equalto','On-call')|list|length }}</div><div class="stat-foot">Phone orders</div></div>
-  <div class="stat"><div class="stat-top">Credit transactions</div><div class="stat-value">{{ sales|selectattr('payment_method','equalto','Credit')|list|length }}</div><div class="stat-foot">Balance calculated from records</div></div>
+  <div class="stat"><div class="stat-top">Credit transactions</div><div class="stat-value">{{ sales|selectattr('payment_method','equalto','Credit')|list|length }}</div><div class="stat-foot">Balance is calculated from transactions</div></div>
 </div>
-
-<!-- Sales History Table -->
 <section class="panel">
   <div class="panel-head"><h3>Sales history</h3><span class="muted">Newest first</span></div>
   <div class="filters"><input class="field" id="saleSearch" placeholder="Search order, customer, or product..." oninput="filterSales()"></div>
@@ -162,7 +36,6 @@
   </div>
 </section>
 
-<!-- Customer Credit Balances Table -->
 <section class="panel">
   <div class="panel-head"><h3>Customer credit balances</h3><span class="muted">Balance = credit sales − recorded payments</span></div>
   <div class="table-scroll"><table><thead><tr><th>Customer</th><th>Phone</th><th>Credit limit</th><th>Current balance</th><th>Available credit</th></tr></thead>
@@ -173,150 +46,33 @@
   </tbody></table></div>
 </section>
 
+{% if can_record %}
+<div class="modal-backdrop" id="saleModal">
+  <div class="modal wide">
+    <div class="modal-head"><h3>Record a sale</h3><button class="link-btn" onclick="closeSaleForm()">✕</button></div>
+    <div class="modal-content">
+      <div class="form-grid">
+        <label>Order type<select class="field" id="orderType"><option>Walk-in</option><option>On-call</option></select></label>
+        <label>Payment method<select class="field" id="paymentMethod" onchange="toggleCustomerFields()"><option>Cash</option><option>Credit</option></select></label>
+        <label>Registered customer<select class="field" id="customerId" onchange="fillCustomer()"><option value="">No registered customer</option>{% for c in customers %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label>
+        <label>Customer name<input class="field" id="customerName" placeholder="Customer name (optional for walk-in)"></label>
+        <label>Contact number<input class="field" id="contactNumber" placeholder="Phone number"></label>
+      </div>
+      <div class="sub">Add each product and quantity. Prices are taken from the product records.</div>
+      <div id="saleItems"></div>
+      <button class="btn" onclick="addSaleItem()">＋ Add product</button>
+      <div class="total-line"><span>Total</span><b id="saleTotal">₱0.00</b></div>
+      <p class="muted small">Credit sales require a registered customer and must stay within that customer's credit limit.</p>
+    </div>
+    <div class="modal-foot"><button class="btn" onclick="closeSaleForm()">Cancel</button><button class="btn primary" onclick="submitSale()">Save sale</button></div>
+  </div>
+</div>
+{% endif %}
 <script>
 window.BAKEBOSS = {
   products: {{ products|map(attribute='product_id')|list|tojson }},
   productDetails: [{% for p in products %}{id:{{ p.product_id|tojson }},name:{{ p.product_name|tojson }},category:{{ p.category|tojson }},price:{{ p.unit_price|float }}},{% endfor %}],
   customers: {{ customers|tojson }}
 };
-
-let posCart = {};
-let activePosCategory = 'All';
-
-function setPosCategory(cat, btn) {
-  activePosCategory = cat;
-  document.querySelectorAll('.pos-pill').forEach(p => p.classList.remove('active'));
-  btn.classList.add('active');
-  filterPosProducts();
-}
-
-function filterPosProducts() {
-  const q = (document.getElementById('posProductSearch')?.value || '').toLowerCase();
-  document.querySelectorAll('.pos-product-card').forEach(card => {
-    const name = card.dataset.name.toLowerCase();
-    const cat = card.dataset.category;
-    const matchCat = (activePosCategory === 'All' || cat === activePosCategory);
-    const matchText = name.includes(q);
-    card.style.display = (matchCat && matchText) ? 'flex' : 'none';
-  });
-}
-
-function addToPosCart(productId) {
-  const prod = window.BAKEBOSS.productDetails.find(p => String(p.id) === String(productId));
-  if (!prod) return;
-  if (posCart[productId]) {
-    posCart[productId].quantity += 1;
-  } else {
-    posCart[productId] = { product_id: prod.id, name: prod.name, price: prod.price, quantity: 1 };
-  }
-  renderPosCart();
-}
-
-function updatePosQty(productId, delta) {
-  if (!posCart[productId]) return;
-  posCart[productId].quantity += delta;
-  if (posCart[productId].quantity <= 0) {
-    delete posCart[productId];
-  }
-  renderPosCart();
-}
-
-function clearPosCart() {
-  posCart = {};
-  renderPosCart();
-}
-
-function renderPosCart() {
-  const container = document.getElementById('posCartItems');
-  const keys = Object.keys(posCart);
-  let total = 0;
-  let count = 0;
-
-  if (keys.length === 0) {
-    container.innerHTML = '<div class="pos-cart-empty">Click any product card on the left to start an order.</div>';
-    document.getElementById('saleTotal').textContent = '₱0.00';
-    document.getElementById('posItemCount').textContent = '0';
-    return;
-  }
-
-  container.innerHTML = keys.map(id => {
-    const item = posCart[id];
-    const lineTotal = item.price * item.quantity;
-    total += lineTotal;
-    count += item.quantity;
-    return `
-      <div class="pos-cart-row">
-        <div class="pos-cart-item-info">
-          <div class="pos-cart-item-name">${item.name}</div>
-          <div class="muted small">₱${item.price.toFixed(2)} each</div>
-        </div>
-        <div class="pos-qty-box">
-          <button type="button" onclick="updatePosQty('${id}', -1)">−</button>
-          <span>${item.quantity}</span>
-          <button type="button" onclick="updatePosQty('${id}', 1)">+</button>
-        </div>
-        <div class="pos-cart-line-total">₱${lineTotal.toFixed(2)}</div>
-      </div>
-    `;
-  }).join('');
-
-  document.getElementById('saleTotal').textContent = '₱' + total.toFixed(2);
-  document.getElementById('posItemCount').textContent = count;
-}
-
-function handlePosPaymentChange() {
-  const method = document.getElementById('paymentMethod').value;
-  const badge = document.getElementById('creditReqBadge');
-  badge.textContent = method === 'Credit' ? '(Required for Credit)' : '(Optional for Cash)';
-  badge.style.color = method === 'Credit' ? '#c75b56' : '';
-}
-
-function fillPosCustomer() {
-  const sel = document.getElementById('customerId');
-  const opt = sel.options[sel.selectedIndex];
-  if (opt && opt.value) {
-    document.getElementById('customerName').value = opt.dataset.name || '';
-    document.getElementById('contactNumber').value = opt.dataset.phone || '';
-  }
-}
-
-async function submitPosOrder() {
-  const items = Object.values(posCart).map(i => ({ product_id: i.product_id, quantity: i.quantity }));
-  if (items.length === 0) {
-    alert('Please add at least one product to the order (BR4).');
-    return;
-  }
-  const payment_method = document.getElementById('paymentMethod').value;
-  const customer_id = document.getElementById('customerId').value || null;
-  if (payment_method === 'Credit' && !customer_id) {
-    alert('Please select a registered customer for Credit sales (BR7).');
-    return;
-  }
-
-  const payload = {
-    order_type: document.getElementById('orderType').value,
-    payment_method: payment_method,
-    customer_id: customer_id,
-    customer_name: document.getElementById('customerName').value.trim(),
-    contact_number: document.getElementById('contactNumber').value.trim(),
-    items: items
-  };
-
-  try {
-    const res = await fetch(window.location.pathname, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    const data = await res.json();
-    if (!res.ok || data.error) {
-      alert(data.error || 'Unable to record sale.');
-      return;
-    }
-    window.location.reload();
-  } catch (err) {
-    alert('Error saving sale. Please check your connection.');
-  }
-}
 </script>
 {% endblock %}
