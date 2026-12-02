@@ -4,6 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="csrf-token" content="{{ csrf_token() }}">
 <title>BakeBoss — Bakery Management</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
@@ -45,6 +46,10 @@
        class="{% if request.endpoint == 'ingredients' %}active{% endif %}">
         Ingredients
     </a>
+
+    <a href="{{ url_for('customers_page') }}" class="{% if request.endpoint == 'customers_page' %}active{% endif %}">Customers</a>
+
+    <a href="{{ url_for('deliveries') }}" class="{% if request.endpoint == 'deliveries' %}active{% endif %}">Stock Deliveries</a>
 
     <a href="{{ url_for('products_page') }}"
        class="{% if request.endpoint == 'products_page' %}active{% endif %}">
@@ -97,6 +102,8 @@
     'inventory': 'Inventory',
     'ingredients': 'Ingredients',
     'products_page': 'Products',
+    'customers_page': 'Customers',
+    'deliveries': 'Stock Deliveries',
     'suppliers': 'Suppliers',
     'calendar': 'Calendar',
     'reports': 'Reports',
@@ -117,6 +124,7 @@
               aria-label="Refresh">⟳</button>
 
       <form method="post" action="{{ url_for('logout') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button class="btn" type="submit">Log out</button>
       </form>
     </div>
