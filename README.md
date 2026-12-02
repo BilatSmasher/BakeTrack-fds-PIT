@@ -6,15 +6,30 @@ The system provides a centralized platform for managing bakery operations, inclu
 
 ---
 
-## Group Members
+## Links
 
+**Documentation:** [https://docs.google.com/document/d/1UCjUOr6Apdw6ndW9bRrYMNf0o_IApAJG1vmGAHEaxEI/edit?usp=drivesdk]
+**Live Application:** [Add contribution]
+
+---
+
+## Group Members and Roles
+
+| Code Team |
+|---|
 | GitHub Username | Group Member Name | Role / Contribution |
 |---|---|---|
-| BilatSmasher | Naldo, Ella Lois O. | [Add contribution] |
-| CuriousCardinal | Salcedo, Kelly G. | [Add contribution] |
-| choledewberry | Sastrellas, Mary Nichole | [Add contribution] |
-| ashlybalabag5-cyber | Balabag, Ashly M. | [Add contribution] |
-| kilimce | Casano, Kazandra Louie M. | [Add contribution] |
+| BilatSmasher | Naldo, Ella Lois O. | Backend Lead/Repo Moderator |
+| CuriousCardinal | Salcedo, Kelly G. | Frontend Lead |
+| choledewberry | Sastrellas, Mary Nichole | Database Lead |
+|---|
+| Document Team |
+|---|
+| GitHub Username | Group Member Name | Role / Contribution |
+|---|---|---|
+| kilimce | Casano, Kazandra Louie M. | Design Documentor/Tester|
+| ashlybalabag5-cyber | Balabag, Ashly M. | Paper Lead |
+
 
 ---
 
@@ -34,6 +49,8 @@ The system provides a centralized platform for managing bakery operations, inclu
 | **Reports** | Provides daily sales summaries based on Asia/Manila time and CSV export. |
 | **Settings** | Provides password settings and role-based access checks. |
 
+---
+
 ## User Roles and Permissions
 
 BakeBoss implements role-based access control for three user roles:
@@ -43,6 +60,11 @@ BakeBoss implements role-based access control for three user roles:
 - **Master Baker** – Access to assigned ingredient and inventory-related features.
 
 The application uses server-side permission checks to restrict unauthorized operations.
+
+Role-specific landing pages:
+- Owner / Inventory Manager: Dashboard
+- Cashier: Sales
+- Master Baker: Ingredients
 
 ---
 
@@ -64,6 +86,7 @@ The application uses server-side permission checks to restrict unauthorized oper
 
 ## Project Structure
 
+```text
 BakeBoss/
 ├── DataSet/
 │   └── static/
@@ -95,65 +118,97 @@ BakeBoss/
 ├── requirements.txt
 ├── dataset
 └── render.yaml
+```
 
 ---
 
-## Installation and Setup
+## Setup and Run
+
+### Requirements
+
+- Python 3.10 or newer
+- Git
+- A terminal or command prompt
+- PostgreSQL for the primary database, or SQLite for local testing
 
 ### 1. Clone the Repository
 
-    git clone https://github.com/BilatSmasher/BakeTrack-fds-PIT.git
-    cd BakeTrack-fds-PIT
+```bash
+git clone https://github.com/BilatSmasher/BakeTrack-fds-PIT.git
+cd BakeTrack-fds-PIT
+```
 
 ### 2. Create a Virtual Environment
 
-Use Python 3.10 or newer.
-
-    python -m venv .venv
+```bash
+python -m venv .venv
+```
 
 ### 3. Activate the Virtual Environment
 
-Windows PowerShell:
+**Windows PowerShell:**
 
-    .venv\Scripts\Activate.ps1
+```powershell
+.venv\\Scripts\\Activate.ps1
+```
 
-macOS/Linux:
+**macOS/Linux:**
 
-    source .venv/bin/activate
+```bash
+source .venv/bin/activate
+```
 
 ### 4. Install Dependencies
 
-    python -m pip install -r requirements.txt
+```bash
+python -m pip install -r requirements.txt
+```
 
 ### 5. Configure the Secret Key
 
 Set a strong secret key before starting the application. Never commit secret keys or passwords to GitHub.
 
-Windows PowerShell:
+**Windows PowerShell:**
 
-    $env:SECRET_KEY = "replace-with-a-long-random-secret"
+```powershell
+$env:SECRET_KEY = "replace-with-a-long-random-secret"
+```
 
-macOS/Linux:
+**macOS/Linux:**
 
-    export SECRET_KEY="replace-with-a-long-random-secret"
+```bash
+export SECRET_KEY="replace-with-a-long-random-secret"
+```
 
-### 6. Initialize the Database
+### 6. Configure the Database
 
-For local SQLite testing:
+For local SQLite testing, the application can use its SQLite configuration.
 
-    flask --app app init-db
+For PostgreSQL, set the `DATABASE_URL` environment variable to your PostgreSQL connection string before initializing the database.
 
-### 7. Create User Accounts
+### 7. Initialize the Database
 
-    flask --app app create-user owner "Owner / Inventory Manager"
-    flask --app app create-user cashier Cashier
-    flask --app app create-user baker "Master Baker"
+```bash
+flask --app app init-db
+```
 
-The CLI prompts for each account password.
+### 8. Create Test Accounts
 
-### 8. Run the Application
+Create test accounts using the Flask CLI:
 
-    flask --app app run
+```bash
+flask --app app create-user owner "Owner / Inventory Manager"
+flask --app app create-user cashier Cashier
+flask --app app create-user baker "Master Baker"
+```
+
+The CLI prompts for each account password. Use test-only passwords and do not publish real passwords, credentials, or secret keys in this README.
+
+### 9. Run the Application
+
+```bash
+flask --app app run
+```
 
 Open the local URL printed by Flask in your browser.
 
@@ -163,9 +218,9 @@ Open the local URL printed by Flask in your browser.
 
 PostgreSQL is the primary database for BakeBoss.
 
-Before initializing the database, configure the DATABASE_URL environment variable with your PostgreSQL connection string.
+Before initializing the database, configure the `DATABASE_URL` environment variable with your PostgreSQL connection string.
 
-The application supports standard postgresql:// and legacy postgres:// connection strings by converting them to the psycopg driver form.
+The application supports standard `postgresql://` and legacy `postgres://` connection strings by converting them to the psycopg driver form.
 
 SQLite is supported for local development and testing.
 
@@ -175,26 +230,26 @@ SQLite is supported for local development and testing.
 
 BakeBoss includes the following security features:
 
-- CSRF Protection: Every POST request requires a session CSRF token, including JSON POS requests.
-- Login Attempt Protection: Five failed login attempts for a username/IP pair trigger a 15-minute lockout.
-- Secret Key Protection: SECRET_KEY is required, with no hard-coded fallback.
-- Role-Based Access Control: Restricted operations are checked on the server.
-- Calendar Permissions: Calendar event writes are restricted to the Owner / Inventory Manager.
-- Role-Specific Landing Pages: After login, the Owner / Inventory Manager opens the Dashboard, the Cashier opens Sales, and the Master Baker opens Ingredients.
-- Protected Management Routes: Product, customer, supplier, inventory, and sale-management write routes enforce owner permissions server-side.
-- Password Security: Passwords are stored as secure hashes.
+- **CSRF Protection:** Every POST request requires a session CSRF token, including JSON POS requests.
+- **Login Attempt Protection:** Five failed login attempts for a username/IP pair trigger a 15-minute lockout.
+- **Secret Key Protection:** `SECRET_KEY` is required, with no hard-coded fallback.
+- **Role-Based Access Control:** Restricted operations are checked on the server.
+- **Calendar Permissions:** Calendar event writes are restricted to the Owner / Inventory Manager.
+- **Role-Specific Landing Pages:** After login, the Owner / Inventory Manager opens the Dashboard, the Cashier opens Sales, and the Master Baker opens Ingredients.
+- **Protected Management Routes:** Product, customer, supplier, inventory, and sale-management write routes enforce owner permissions server-side.
+- **Password Security:** Passwords are stored as secure hashes.
 
 ---
 
 ## Inventory and Sales Policy
 
-The supplied product dataset tracks historical quantity_sold and total_sales. These values do not represent current stock-on-hand.
+The supplied product dataset tracks historical `quantity_sold` and `total_sales`. These values do not represent current stock-on-hand.
 
-A sale reduces inventory only when there is an inventory record whose category is Finished Products and whose item name matches the sold product name.
+A sale reduces inventory only when there is an inventory record whose category is `Finished Products` and whose item name matches the sold product name.
 
 Ingredient quantities are not automatically deducted because the supplied project does not include a recipe-to-ingredient mapping. This prevents the application from guessing ingredient consumption.
 
-Each stock delivery, adjustment, sale deduction, and cancellation reversal is recorded in InventoryMovement.
+Each stock delivery, adjustment, sale deduction, and cancellation reversal is recorded in `InventoryMovement`.
 
 ---
 
@@ -202,7 +257,9 @@ Each stock delivery, adjustment, sale deduction, and cancellation reversal is re
 
 The command:
 
-    flask --app app init-db
+```bash
+flask --app app init-db
+```
 
 creates missing database tables but does not alter existing tables or delete existing data.
 
@@ -213,4 +270,19 @@ Database updates include additional tables for:
 - Sale status
 - Sale audit records
 
+Back up the database before applying changes to an existing deployment.
+
 ---
+
+## Deployment
+
+The application can be deployed using Render. Configure the required environment variables in the Render service settings, including `SECRET_KEY` and `DATABASE_URL`. Do not place real credentials in the repository or README.
+
+**Live application:** [Insert your live Render URL here]
+
+---
+
+## Repository
+
+GitHub: https://github.com/BilatSmasher/BakeTrack-fds-PIT
+⋮⋮⋮⋮
