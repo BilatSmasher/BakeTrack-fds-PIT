@@ -11,10 +11,10 @@ The system provides a centralized platform for managing bakery operations, inclu
 | GitHub Username | Group Member Name | Role / Contribution |
 |---|---|---|
 | BilatSmasher | Naldo, Ella Lois O. | [Add contribution] |
-| Ash | Salcedo, Kelly G. | [Add contribution] |
-| [Add username] | Sastrellas, Mary Nichole | [Add contribution] |
-| [Add username] | Balabag, Ashly M. | [Add contribution] |
-| [Add username] | Casano, Kazandra Louie M. | [Add contribution] |
+| CuriousCardinal | Salcedo, Kelly G. | [Add contribution] |
+| choledewberry | Sastrellas, Mary Nichole | [Add contribution] |
+| ashlybalabag5-cyber | Balabag, Ashly M. | [Add contribution] |
+| kilimce | Casano, Kazandra Louie M. | [Add contribution] |
 
 ---
 
