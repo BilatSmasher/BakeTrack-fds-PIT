@@ -19,15 +19,15 @@
         src="{{ url_for('static', filename='bakery-display.jpg') }}"
         alt="BakeBoss Bakery"
       >
-    </section>
+    <div class="photo-caption"><span>BAKEBOSS BAKESHOP</span><h2>Made for the<br>daily grind.</h2><p>Sales, stock and everything in between.</p></div></section>
 
     <section class="login-form-side">
       <div class="login-card">
 
-        <div class="brand-name">Bake<span>Boss</span></div>
+        <div class="brand-name">Bake<span>Boss</span></div><div class="login-eyebrow">BAKETRACK / STAFF WORKSPACE</div>
 
-        <h1>Sign in</h1>
-        <p class="muted">Access your bakery workspace.</p>
+        <h1>Welcome back.</h1>
+        <p class="muted">Sign in to manage your bakery, one day at a time.</p>
 
         {% with messages = get_flashed_messages(with_categories=true) %}
           {% for category, message in messages %}
@@ -45,7 +45,7 @@
 
           <label>
             Password
-            <input class="field" type="password" name="password" autocomplete="current-password" required>
+            <div class="password-wrap"><input class="field" id="loginPassword" type="password" name="password" autocomplete="current-password" required><button type="button" class="password-toggle" onclick="const p=document.getElementById('loginPassword'); p.type=p.type==='password'?'text':'password'; this.textContent=p.type==='password'?'Show':'Hide';" >Show</button></div>
           </label>
 
           <button class="btn primary full" type="submit">

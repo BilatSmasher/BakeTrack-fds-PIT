@@ -2,8 +2,21 @@
 {% block content %}
 <div class="toolbar">
   <div><div class="sub">Record walk-in and on-call orders, and review sales transactions.</div></div>
-  {% if can_record %}<button class="btn primary" onclick="openSaleForm()">＋ Record sale</button>{% endif %}
+  {% if can_record %}<button class="btn primary" onclick="document.getElementById('saleModal').scrollIntoView({behavior:'smooth'})">Open checkout</button>{% endif %}
 </div>
+{% if can_record %}
+<section class="pos-workspace" id="saleModal">
+ <section class="pos-catalog-panel"><div class="pos-catalog-header"><div class="pos-search-row"><h3>Product catalog</h3><input class="field pos-search-input" id="posSearch" placeholder="Search products…" aria-label="Search products"></div><div id="posCategories" class="pos-category-pills"></div></div><div id="posProducts" class="pos-product-grid"></div></section>
+ <section class="pos-cart-panel"><div class="pos-cart-header"><h3>Current order</h3><button class="link-btn danger-text" id="clearCart" type="button">Clear all</button></div><div class="pos-order-meta"><div class="form-grid">
+        <label>Order type<select class="field" id="orderType"><option>Walk-in</option><option>On-call</option></select></label>
+        <label>Payment method<select class="field" id="paymentMethod" onchange="toggleCustomerFields()"><option>Cash</option><option>Credit</option></select></label>
+        <label>Registered customer<select class="field" id="customerId" onchange="fillCustomer()"><option value="">No registered customer</option>{% for c in customers %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label>
+        <label>Customer name<input class="field" id="customerName" placeholder="Customer name (optional for walk-in)"></label>
+        <label>Contact number<input class="field" id="contactNumber" placeholder="Phone number"></label>
+      </div>
+      </div><div id="saleItems" class="pos-cart-items" aria-live="polite"></div><div class="pos-cart-footer modal-foot"><div class="pos-total-row"><span>Total</span><b id="saleTotal">₱0.00</b></div><p class="muted small">Credit requires a registered customer and sufficient available credit.</p><p id="posMessage" role="status"></p><button class="btn primary full pos-checkout-btn" onclick="submitSale()">Save sale</button></div></section>
+</section>
+{% endif %}
 <div class="grid">
   <div class="stat"><div class="stat-top">Recorded transactions</div><div class="stat-value">{{ sales|length }}</div><div class="stat-foot">Latest 100 records</div></div>
   <div class="stat"><div class="stat-top">Walk-in orders</div><div class="stat-value">{{ sales|selectattr('order_type','equalto','Walk-in')|list|length }}</div><div class="stat-foot">In-person orders</div></div>
@@ -46,32 +59,11 @@
   </tbody></table></div>
 </section>
 
-{% if can_record %}
-<div class="modal-backdrop" id="saleModal">
-  <div class="modal wide">
-    <div class="modal-head"><h3>Record a sale</h3><button class="link-btn" onclick="closeSaleForm()">✕</button></div>
-    <div class="modal-content">
-      <div class="form-grid">
-        <label>Order type<select class="field" id="orderType"><option>Walk-in</option><option>On-call</option></select></label>
-        <label>Payment method<select class="field" id="paymentMethod" onchange="toggleCustomerFields()"><option>Cash</option><option>Credit</option></select></label>
-        <label>Registered customer<select class="field" id="customerId" onchange="fillCustomer()"><option value="">No registered customer</option>{% for c in customers %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label>
-        <label>Customer name<input class="field" id="customerName" placeholder="Customer name (optional for walk-in)"></label>
-        <label>Contact number<input class="field" id="contactNumber" placeholder="Phone number"></label>
-      </div>
-      <div class="sub">Add each product and quantity. Prices are taken from the product records.</div>
-      <div id="saleItems"></div>
-      <button class="btn" onclick="addSaleItem()">＋ Add product</button>
-      <div class="total-line"><span>Total</span><b id="saleTotal">₱0.00</b></div>
-      <p class="muted small">Credit sales require a registered customer and must stay within that customer's credit limit.</p>
-    </div>
-    <div class="modal-foot"><button class="btn" onclick="closeSaleForm()">Cancel</button><button class="btn primary" onclick="submitSale()">Save sale</button></div>
-  </div>
-</div>
-{% endif %}
+
 <script>
 window.BAKEBOSS = {
   products: {{ products|map(attribute='product_id')|list|tojson }},
-  productDetails: [{% for p in products %}{id:{{ p.product_id|tojson }},name:{{ p.product_name|tojson }},category:{{ p.category|tojson }},price:{{ p.unit_price|float }}},{% endfor %}],
+  productDetails: [{% for p in products %}{id:{{ p.product_id|tojson }},name:{{ p.product_name|tojson }},category:{{ p.category|tojson }},image:{{ url_for('static', filename='products/' ~ p.product_id ~ '.jpg')|tojson }},price:{{ p.unit_price|float }},stock:{{ p.stock_quantity|int }}},{% endfor %}],
   customers: {{ customers|tojson }}
 };
 </script>

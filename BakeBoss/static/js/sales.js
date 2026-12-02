@@ -1,72 +1,18 @@
-(function () {
-  const token = document.querySelector('meta[name="csrf-token"]')?.content || '';
-  const money = value => '₱' + Number(value || 0).toFixed(2);
-  let saleItems = [];
-
-  window.filterSales = function () {
-    const q = (document.getElementById('saleSearch')?.value || '').toLowerCase();
-    document.querySelectorAll('#salesTable tbody tr').forEach(row => {
-      row.style.display = row.innerText.toLowerCase().includes(q) ? '' : 'none';
-    });
-  };
-
-  window.openSaleForm = function () {
-    const modal = document.getElementById('saleModal');
-    if (modal) { modal.style.display = 'flex'; if (!saleItems.length) window.addSaleItem(); }
-  };
-  window.closeSaleForm = function () {
-    const modal = document.getElementById('saleModal');
-    if (modal) modal.style.display = 'none';
-  };
-  window.addSaleItem = function () {
-    const products = window.BAKEBOSS?.productDetails || [];
-    if (!products.length) { alert('Add products before recording a sale.'); return; }
-    saleItems.push({ product_id: products[0].id, quantity: 1 });
-    renderSaleItems();
-  };
-  function renderSaleItems() {
-    const host = document.getElementById('saleItems');
-    if (!host) return;
-    host.innerHTML = saleItems.map((item, index) => {
-      const options = (window.BAKEBOSS?.productDetails || []).map(p => `<option value="${escapeHtml(p.id)}" ${String(p.id) === String(item.product_id) ? 'selected' : ''}>${escapeHtml(p.name)} — ${money(p.price)}</option>`).join('');
-      return `<div class="form-grid sale-line"><label>Product<select class="field" data-index="${index}" data-field="product_id">${options}</select></label><label>Quantity<input class="field" type="number" min="1" step="1" value="${item.quantity}" data-index="${index}" data-field="quantity"></label><button class="btn" type="button" data-remove="${index}">Remove</button></div>`;
-    }).join('');
-    host.querySelectorAll('[data-field]').forEach(el => el.addEventListener('change', () => {
-      const i = Number(el.dataset.index); saleItems[i][el.dataset.field] = el.dataset.field === 'quantity' ? Number(el.value) : el.value; updateTotal();
-    }));
-    host.querySelectorAll('[data-remove]').forEach(el => el.addEventListener('click', () => { saleItems.splice(Number(el.dataset.remove), 1); renderSaleItems(); }));
-    updateTotal();
-  }
-  function updateTotal() {
-    const total = saleItems.reduce((sum, item) => {
-      const product = window.BAKEBOSS?.productDetails?.find(p => String(p.id) === String(item.product_id));
-      return sum + (product ? product.price * Number(item.quantity || 0) : 0);
-    }, 0);
-    const output = document.getElementById('saleTotal'); if (output) output.textContent = money(total);
-  }
-  function escapeHtml(value) { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-  window.fillCustomer = function () {
-    const id = document.getElementById('customerId')?.value;
-    const customer = (window.BAKEBOSS?.customers || []).find(c => String(c.id) === String(id));
-    if (customer) { document.getElementById('customerName').value = customer.name; document.getElementById('contactNumber').value = customer.phone; }
-  };
-  window.toggleCustomerFields = function () {};
-  window.submitSale = async function () {
-    const button = document.querySelector('#saleModal .modal-foot .btn.primary');
-    if (button) button.disabled = true;
-    const payload = {
-      order_type: document.getElementById('orderType').value,
-      payment_method: document.getElementById('paymentMethod').value,
-      customer_id: document.getElementById('customerId').value || null,
-      customer_name: document.getElementById('customerName').value,
-      contact_number: document.getElementById('contactNumber').value,
-      items: saleItems
-    };
-    try {
-      const response = await fetch('/api/sales', {method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':token}, body:JSON.stringify(payload)});
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Unable to record sale.');
-      alert(`Sale ${result.order_number} recorded successfully.`); window.location.reload();
-    }catch(error) { alert(error.message); if (button) button.disabled = false; }
-  };
+(function(){
+const token=document.querySelector('meta[name="csrf-token"]')?.content||'';
+const money=v=>'₱'+Number(v||0).toFixed(2);
+const $=id=>document.getElementById(id);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const products=window.BAKEBOSS?.productDetails||[]; const cart=new Map(); let category='';
+window.filterSales=()=>{const q=($('saleSearch')?.value||'').toLowerCase();document.querySelectorAll('#salesTable tbody tr').forEach(r=>r.hidden=!r.innerText.toLowerCase().includes(q));};
+function render(){if(!$('posProducts'))return; const q=$('posSearch').value.toLowerCase();
+$('posProducts').innerHTML=products.filter(p=>(!category||p.category===category)&&`${p.name} ${p.category} ${p.id}`.toLowerCase().includes(q)).map(p=>`<button type="button" class="pos-product-card ${cart.has(p.id)?'selected':''}" data-product="${esc(p.id)}" ${p.stock<=0?'disabled':''}><div class="pos-card-thumb"><span class="pos-cat-tag">${esc(p.category)}</span><img class="product-photo" src="${esc(p.image)}" alt="" loading="lazy" onerror="this.onerror=null;this.src='/static/products/placeholder.svg'"></div><div class="pos-card-body"><span class="pos-card-title">${esc(p.name)}</span><small>${p.stock>0?p.stock+' in stock':'Out of stock'}</small><div class="pos-card-footer"><span class="pos-card-price">${money(p.price)}</span><span class="pos-add-badge">${cart.get(p.id)||'+'}</span></div></div></button>`).join('')||'<p class="empty">No matching products.</p>';
+$('saleItems').innerHTML=[...cart].map(([id,n])=>{const p=products.find(p=>p.id===id);return `<div class="pos-cart-row"><div><div class="pos-cart-item-name">${esc(p.name)}</div><small>${money(p.price)} each</small></div><div class="pos-qty-box"><button data-id="${esc(id)}" data-delta="-1" aria-label="Decrease ${esc(p.name)}">−</button><span>${n}</span><button data-id="${esc(id)}" data-delta="1" aria-label="Increase ${esc(p.name)}">+</button></div><b>${money(n*p.price)}</b></div>`;}).join('')||'<div class="pos-cart-empty">Your order is empty. Select a product to begin.</div>';
+$('saleTotal').textContent=money([...cart].reduce((s,[id,n])=>s+products.find(p=>p.id===id).price*n,0));
+}
+function change(id,delta){const p=products.find(p=>p.id===id);if(!p)return;const n=(cart.get(id)||0)+delta;if(n>Math.min(p.stock,10000)){ $('posMessage').textContent='Available stock limit reached.';return;}if(n<=0)cart.delete(id);else cart.set(id,n);$('posMessage').textContent='';render();}
+window.fillCustomer=()=>{const c=(window.BAKEBOSS?.customers||[]).find(c=>String(c.id)===$('customerId').value);$('customerName').value=c?.name||'';$('contactNumber').value=c?.phone||'';};
+window.toggleCustomerFields=()=>{$('customerId').required=$('paymentMethod').value==='Credit';};
+window.submitSale=async()=>{const b=document.querySelector('.pos-checkout-btn');if(!cart.size){$('posMessage').textContent='Add at least one product.';return;}if($('paymentMethod').value==='Credit'&&!$('customerId').value){$('posMessage').textContent='Select a registered customer for credit.';return;}b.disabled=true;try{const r=await fetch('/api/sales',{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':token},body:JSON.stringify({order_type:$('orderType').value,payment_method:$('paymentMethod').value,customer_id:$('customerId').value||null,customer_name:$('customerName').value,contact_number:$('contactNumber').value,items:[...cart].map(([product_id,quantity])=>({product_id,quantity}))})});const result=await r.json();if(!r.ok)throw Error(result.error||'Unable to record sale.');alert('Sale '+result.order_number+' recorded successfully.');location.reload();}catch(e){$('posMessage').textContent=e.message;b.disabled=false;}};
+if($('posProducts')){const cats=['',...new Set(products.map(p=>p.category))];$('posCategories').innerHTML=cats.map((c,i)=>`<button type="button" class="pos-pill ${i===0?'active':''}" data-cat="${i}">${esc(c||'All products')}</button>`).join('');$('posCategories').addEventListener('click',e=>{const b=e.target.closest('[data-cat]');if(!b)return;category=cats[Number(b.dataset.cat)];$('posCategories').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));render();});$('posSearch').addEventListener('input',render);$('posProducts').addEventListener('click',e=>{const b=e.target.closest('[data-product]');if(b)change(b.dataset.product,1);});$('saleItems').addEventListener('click',e=>{const b=e.target.closest('[data-delta]');if(b)change(b.dataset.id,Number(b.dataset.delta));});$('clearCart').onclick=()=>{cart.clear();render();};render();}
 })();
