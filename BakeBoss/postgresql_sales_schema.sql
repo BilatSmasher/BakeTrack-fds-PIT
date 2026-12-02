@@ -1,5 +1,3 @@
--- Run after the provided CREATE TABLE and INSERT statements for sample_product_dataset.
--- This creates only the additional application tables.
 
 CREATE TABLE IF NOT EXISTS app_user (
     id SERIAL PRIMARY KEY,
