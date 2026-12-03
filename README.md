@@ -30,7 +30,7 @@ The system provides a centralized platform for managing bakery operations, inclu
 |---|---|---|
 | BilatSmasher | Naldo, Ella Lois O. | Backend Lead/Repo Moderator |
 | CuriousCardinal | Salcedo, Kelly G. | Frontend Lead |
-| choledewberry | Sastrellas, Mary Nichole | Database Lead |
+| choledewberry | Sastrellas, Mary Nichole J. | Database Lead |
 | kilimce | Casano, Kazandra Louie M. | Design Documentor/Tester|
 | ashlybalabag5-cyber | Balabag, Ashly M. | Paper Lead |
 
