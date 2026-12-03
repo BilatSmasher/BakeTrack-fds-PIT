@@ -38,7 +38,6 @@ login_manager = LoginManager(app)
 login_manager.login_view = "login"
 login_manager.login_message = "Please log in to continue."
 
-
 class User(UserMixin, db.Model):
     __tablename__ = "app_user"
     id = db.Column(db.Integer, primary_key=True)
