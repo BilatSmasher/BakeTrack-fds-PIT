@@ -214,11 +214,14 @@ def ensure_calendar_schema():
     if not inspector.has_table("calendar_event"):
         return
     existing = {column["name"] for column in inspector.get_columns("calendar_event")}
+    # Compile SQLAlchemy's DateTime type for the active database dialect.
+    # PostgreSQL requires TIMESTAMP; DATETIME is not a valid PostgreSQL type.
+    datetime_sql_type = db.DateTime().compile(dialect=db.engine.dialect)
     additions = {
         "created_by": "INTEGER REFERENCES app_user(id)",
-        "created_at": "DATETIME",
+        "created_at": datetime_sql_type,
         "updated_by": "INTEGER REFERENCES app_user(id)",
-        "updated_at": "DATETIME",
+        "updated_at": datetime_sql_type,
         "sale_id": "INTEGER REFERENCES sale(id)",
     }
     for column, sql_type in additions.items():
@@ -883,3 +886,4 @@ def demo_stock(quantity, owner):
 
 if __name__ == "__main__":
     app.run(debug=True)
+    
