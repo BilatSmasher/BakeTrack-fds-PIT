@@ -145,6 +145,14 @@ class CalendarEvent(db.Model):
     event_date = db.Column(db.Date, nullable=False)
     event_type = db.Column(db.String(40), default="General")
     notes = db.Column(db.String(255), default="")
+    created_by = db.Column(db.Integer, db.ForeignKey("app_user.id"), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=True, default=datetime.utcnow)
+    updated_by = db.Column(db.Integer, db.ForeignKey("app_user.id"), nullable=True)
+    updated_at = db.Column(db.DateTime, nullable=True)
+    sale_id = db.Column(db.Integer, db.ForeignKey("sale.id"), nullable=True)
+    creator = db.relationship("User", foreign_keys=[created_by])
+    last_editor = db.relationship("User", foreign_keys=[updated_by])
+    sale = db.relationship("Sale", foreign_keys=[sale_id])
 
 
 class InventoryMovement(db.Model):
@@ -196,7 +204,27 @@ def role_landing(role):
 
 
 SALES_ROLES = ("Owner / Inventory Manager", "Cashier")
+CALENDAR_EDIT_ROLES = ("Owner / Inventory Manager", "Cashier")
 ALL_ROLES = ("Owner / Inventory Manager", "Cashier", "Master Baker")
+
+
+def ensure_calendar_schema():
+    """Add optional calendar metadata columns without replacing existing events."""
+    inspector = inspect(db.engine)
+    if not inspector.has_table("calendar_event"):
+        return
+    existing = {column["name"] for column in inspector.get_columns("calendar_event")}
+    additions = {
+        "created_by": "INTEGER REFERENCES app_user(id)",
+        "created_at": "DATETIME",
+        "updated_by": "INTEGER REFERENCES app_user(id)",
+        "updated_at": "DATETIME",
+        "sale_id": "INTEGER REFERENCES sale(id)",
+    }
+    for column, sql_type in additions.items():
+        if column not in existing:
+            db.session.execute(text(f"ALTER TABLE calendar_event ADD COLUMN {column} {sql_type}"))
+    db.session.commit()
 
 
 def customer_balance(customer_id):
@@ -403,22 +431,73 @@ def suppliers():
 @app.route("/calendar", methods=["GET", "POST"])
 @roles_required(*ALL_ROLES)
 def calendar():
+    ensure_calendar_schema()
+    can_manage = current_user.role in CALENDAR_EDIT_ROLES
     if request.method == "POST":
+        if not can_manage:
+            abort(403)
         try:
             event_date = datetime.strptime(request.form.get("event_date", ""), "%Y-%m-%d").date()
             title = request.form.get("title", "").strip()
             if not title:
-                raise ValueError
-            db.session.add(CalendarEvent(title=title, event_date=event_date,
-                event_type=request.form.get("event_type", "General"), notes=request.form.get("notes", "").strip()))
+                raise ValueError("Event title is required.")
+            sale_id = request.form.get("sale_id", "").strip()
+            sale = db.session.get(Sale, int(sale_id)) if sale_id else None
+            if sale_id and not sale:
+                raise ValueError("The selected sale could not be found.")
+            event = CalendarEvent(
+                title=title, event_date=event_date,
+                event_type=request.form.get("event_type", "General"),
+                notes=request.form.get("notes", "").strip(),
+                created_by=current_user.id, created_at=datetime.utcnow(), sale=sale
+            )
+            db.session.add(event)
             db.session.commit()
             flash("Calendar event saved.", "success")
-        except ValueError:
+        except (ValueError, TypeError) as exc:
             db.session.rollback()
-            flash("Enter a valid event title and date.", "error")
+            flash(str(exc) or "Enter a valid event title and date.", "error")
         return redirect(url_for("calendar"))
-    events = CalendarEvent.query.order_by(CalendarEvent.event_date).all()
-    return render_template("module_table.html", title="Calendar", subtitle="Plan deliveries, inventory counts, production, and order deadlines.", rows=events, module="calendar", can_manage=current_user.role == "Owner / Inventory Manager")
+    events = CalendarEvent.query.order_by(CalendarEvent.event_date, CalendarEvent.id).all()
+    sales_rows = Sale.query.order_by(Sale.created_at.desc()).limit(200).all() if can_manage else []
+    return render_template("module_table.html", title="Calendar", subtitle="Plan deliveries, inventory counts, production, and order deadlines.", rows=events, module="calendar", can_manage=can_manage, sales_rows=sales_rows, edit_event=None)
+
+
+@app.route("/calendar/<int:event_id>/edit", methods=["GET", "POST"])
+@roles_required(*CALENDAR_EDIT_ROLES)
+def edit_calendar_event(event_id):
+    ensure_calendar_schema()
+    event = db.session.get(CalendarEvent, event_id)
+    if not event:
+        flash("Calendar event not found.", "error")
+        return redirect(url_for("calendar"))
+    if request.method == "POST":
+        try:
+            title = request.form.get("title", "").strip()
+            event_date = datetime.strptime(request.form.get("event_date", ""), "%Y-%m-%d").date()
+            if not title:
+                raise ValueError("Event title is required.")
+            sale_id = request.form.get("sale_id", "").strip()
+            sale = db.session.get(Sale, int(sale_id)) if sale_id else None
+            if sale_id and not sale:
+                raise ValueError("The selected sale could not be found.")
+            event.title = title
+            event.event_date = event_date
+            event.event_type = request.form.get("event_type", "General")
+            event.notes = request.form.get("notes", "").strip()
+            event.sale = sale
+            event.updated_by = current_user.id
+            event.updated_at = datetime.utcnow()
+            db.session.commit()
+            flash("Calendar event updated.", "success")
+            return redirect(url_for("calendar"))
+        except (ValueError, TypeError) as exc:
+            db.session.rollback()
+            flash(str(exc) or "Enter a valid event title and date.", "error")
+            event = db.session.get(CalendarEvent, event_id)
+    events = CalendarEvent.query.order_by(CalendarEvent.event_date, CalendarEvent.id).all()
+    sales_rows = Sale.query.order_by(Sale.created_at.desc()).limit(200).all()
+    return render_template("module_table.html", title="Calendar", subtitle="Plan deliveries, inventory counts, production, and order deadlines.", rows=events, module="calendar", can_manage=True, sales_rows=sales_rows, edit_event=event)
 
 
 @app.route("/reports")
@@ -682,6 +761,7 @@ def customer_balances():
 def init_db():
     """Create tables and add sample products/customers if the database is empty."""
     db.create_all()
+    ensure_calendar_schema()
     columns = {c["name"] for c in inspect(db.engine).get_columns("sample_product_dataset")}
     if "stock_quantity" not in columns:
         db.session.execute(text("ALTER TABLE sample_product_dataset ADD COLUMN stock_quantity INTEGER NOT NULL DEFAULT 0"))
