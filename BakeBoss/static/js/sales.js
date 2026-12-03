@@ -1,6 +1,6 @@
 (function(){
 const token=document.querySelector('meta[name="csrf-token"]')?.content||'';
-const money=v=>'₱'+Number(v||0).toFixed(2);
+const money=v=>'₱'+Number(v||0).toFixed(2); 
 const $=id=>document.getElementById(id);
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const products=window.BAKEBOSS?.productDetails||[]; const cart=new Map(); let category='';
