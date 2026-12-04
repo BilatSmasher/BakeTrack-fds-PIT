@@ -4,6 +4,8 @@ from pathlib import Path
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation
+import click
+from sqlalchemy import func, inspect, text
 
 import click
 from flask import Flask, flash, jsonify, redirect, render_template, request, url_for, session, abort
@@ -677,6 +679,130 @@ def customer_balances():
         for c in rows
     ])
 
+
+CHECK_CONSTRAINTS = [
+    ("sample_product_dataset", "ck_product_unit_price_nonnegative", "unit_price >= 0", {"unit_price"}),
+    ("sample_product_dataset", "ck_product_quantity_sold_nonnegative", "quantity_sold >= 0", {"quantity_sold"}),
+    ("sample_product_dataset", "ck_product_total_sales_nonnegative", "total_sales >= 0", {"total_sales"}),
+    ("sample_product_dataset", "ck_product_stock_nonnegative", "stock_quantity >= 0", {"stock_quantity"}),
+
+    ("customer", "ck_customer_credit_limit_nonnegative", "credit_limit >= 0", {"credit_limit"}),
+
+    ("sale", "ck_sale_total_nonnegative", "total >= 0", {"total"}),
+    ("sale", "ck_sale_order_type_valid", "order_type IN ('Walk-in', 'On-call')", {"order_type"}),
+    ("sale", "ck_sale_payment_method_valid", "payment_method IN ('Cash', 'Credit')", {"payment_method"}),
+
+    ("sale_item", "ck_sale_item_quantity_positive", "quantity > 0", {"quantity"}),
+    ("sale_item", "ck_sale_item_unit_price_nonnegative", "unit_price >= 0", {"unit_price"}),
+    ("sale_item", "ck_sale_item_line_total_nonnegative", "line_total >= 0", {"line_total"}),
+
+    ("credit_payment", "ck_credit_payment_amount_positive", "amount > 0", {"amount"}),
+
+    ("inventory_item", "ck_inventory_quantity_nonnegative", "quantity_on_hand >= 0", {"quantity_on_hand"}),
+    ("inventory_item", "ck_inventory_reorder_nonnegative", "reorder_level >= 0", {"reorder_level"}),
+
+    ("inventory_movement", "ck_inventory_movement_balance_nonnegative", "balance_after >= 0", {"balance_after"}),
+    ("inventory_movement", "ck_inventory_movement_type_valid",
+     "movement_type IN ('Opening stock', 'Stock adjustment', 'Delivery', 'Sale', 'Sale void')",
+     {"movement_type"}),
+
+    ("app_user", "ck_app_user_role_valid",
+     "role IN ('Owner / Inventory Manager', 'Cashier', 'Master Baker')",
+     {"role"}),
+]
+
+
+@app.cli.command("apply-constraints")
+def apply_constraints():
+    """Add CHECK constraints to PostgreSQL tables."""
+
+    if db.engine.dialect.name != "postgresql":
+        raise click.ClickException(
+            "This command is intended for PostgreSQL."
+        )
+
+    inspector = inspect(db.engine)
+    tables = set(inspector.get_table_names())
+    preparer = db.engine.dialect.identifier_preparer
+
+    added = 0
+    skipped = 0
+    problems = []
+
+    for table, name, condition, required_columns in CHECK_CONSTRAINTS:
+
+        if table not in tables:
+            click.echo(f"SKIPPED: Table {table} does not exist.")
+            skipped += 1
+            continue
+
+        columns = {
+            column["name"]
+            for column in inspector.get_columns(table)
+        }
+
+        if not required_columns.issubset(columns):
+            click.echo(f"SKIPPED: Missing columns in {table}.")
+            skipped += 1
+            continue
+
+        quoted_table = preparer.quote(table)
+        quoted_name = preparer.quote(name)
+
+        with db.engine.begin() as connection:
+
+            exists = connection.execute(
+                text("""
+                    SELECT 1
+                    FROM pg_constraint
+                    WHERE conname = :name
+                    AND conrelid = to_regclass(:table)
+                    LIMIT 1
+                """),
+                {"name": name, "table": table}
+            ).first()
+
+            if exists:
+                click.echo(f"EXISTS: {table}.{name}")
+                skipped += 1
+                continue
+
+            invalid_count = connection.execute(
+                text(
+                    f"SELECT COUNT(*) FROM {quoted_table} "
+                    f"WHERE NOT ({condition})"
+                )
+            ).scalar_one()
+
+            if invalid_count:
+                message = (
+                    f"{table}.{name}: {invalid_count} "
+                    "existing record(s) violate this rule."
+                )
+                click.echo(f"NOT ADDED: {message}")
+                problems.append(message)
+                continue
+
+            connection.execute(
+                text(
+                    f"ALTER TABLE {quoted_table} "
+                    f"ADD CONSTRAINT {quoted_name} "
+                    f"CHECK ({condition})"
+                )
+            )
+
+            click.echo(f"ADDED: {table}.{name}")
+            added += 1
+
+    click.echo(
+        f"Finished: {added} added, {skipped} skipped, "
+        f"{len(problems)} blocked."
+    )
+
+    if problems:
+        raise click.ClickException(
+            "Fix the existing invalid records and run the command again."
+        )
 
 @app.cli.command("init-db")
 def init_db():
