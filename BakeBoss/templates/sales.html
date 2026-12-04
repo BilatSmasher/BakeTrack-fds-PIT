@@ -1,3 +1,4 @@
+
 {% extends "base.html" %}
 {% block content %}
 <div class="toolbar">
@@ -28,7 +29,7 @@
   <div class="filters"><input class="field" id="saleSearch" placeholder="Search order, customer, or product..." oninput="filterSales()"></div>
   <div class="table-scroll">
   <table id="salesTable">
-    <thead><tr><th>Order</th><th>Date</th><th>Order type</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Recorded by</th></tr></thead>
+    <thead><tr><th>Order</th><th>Date</th><th>Order type</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th><th>Recorded by</th>{% if can_void %}<th>Actions</th>{% endif %}</tr></thead>
     <tbody>
     {% for sale in sales %}
       <tr>
@@ -39,10 +40,12 @@
         <td>{% for item in sale.items %}<div>{{ item.product_name }} × {{ item.quantity }} <span class="muted">(₱{{ '%.2f'|format(item.unit_price) }} each)</span></div>{% endfor %}</td>
         <td><b>₱{{ '%.2f'|format(sale.total) }}</b></td>
         <td><span class="tag {{ 'low' if sale.payment_method == 'Credit' else 'good' }}">{{ sale.payment_method }}</span></td>
+        <td><span class="tag {{ 'low' if sale.status == 'Voided' else 'good' }}">{{ sale.status }}</span></td>
         <td>{{ sale.creator.username }}</td>
+        {% if can_void %}<td>{% if sale.status == 'Completed' %}<form method="post" action="{{ url_for('void_sale', sale_id=sale.id) }}" onsubmit="return confirm('Void this sale? Its history will be retained and finished stock restored.')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn" type="submit">Void sale</button></form>{% else %}—{% endif %}</td>{% endif %}
       </tr>
     {% else %}
-      <tr><td colspan="8" class="empty">No sales have been recorded yet.</td></tr>
+      <tr><td colspan="{% if can_void %}10{% else %}9{% endif %}" class="empty">No sales have been recorded yet.</td></tr>
     {% endfor %}
     </tbody>
   </table>
