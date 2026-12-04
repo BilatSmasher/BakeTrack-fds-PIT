@@ -345,6 +345,7 @@ def products_page():
     return render_template("products.html", products=rows)
 
 
+
 @app.route("/customers", methods=["GET", "POST"])
 @roles_required("Owner / Inventory Manager")
 def customers_page():
@@ -354,23 +355,57 @@ def customers_page():
             name = request.form.get("name", "").strip()
             phone = request.form.get("phone", "").strip()
             limit = money(request.form.get("credit_limit", "0"))
+
             if not name:
                 raise ValueError("Customer name is required.")
-            customer = db.session.get(Customer, int(customer_id)) if customer_id else Customer(name=name, phone=phone, credit_limit=limit)
-            if customer_id and not customer:
-                raise ValueError("Customer not found.")
-            if limit < customer_balance(customer.id) if customer_id else False:
-                raise ValueError("Credit limit cannot be lower than the customer's current balance.")
-            customer.name, customer.phone, customer.credit_limit = name, phone, limit
-            db.session.add(customer)
+
+            if customer_id:
+                customer = db.session.get(Customer, int(customer_id))
+
+                if not customer:
+                    raise ValueError("Customer not found.")
+
+                if limit < customer_balance(customer.id):
+                    raise ValueError(
+                        "Credit limit cannot be lower than the current balance."
+                    )
+
+                customer.name = name
+                customer.phone = phone
+                customer.credit_limit = limit
+            else:
+                customer = Customer(
+                    name=name,
+                    phone=phone,
+                    credit_limit=limit
+                )
+                db.session.add(customer)
+
             db.session.commit()
             flash("Customer saved successfully.", "success")
+
         except (ValueError, InvalidOperation) as exc:
             db.session.rollback()
             flash(str(exc), "error")
+
+        except Exception:
+            db.session.rollback()
+            flash("Unable to save customer. Please try again.", "error")
+
         return redirect(url_for("customers_page"))
+
     customers = Customer.query.order_by(Customer.name).all()
-    return render_template("customers.html", customers=customers, balances={c.id: customer_balance(c.id) for c in customers})
+
+    balances = {
+        c.id: customer_balance(c.id)
+        for c in customers
+    }
+
+    return render_template(
+        "customers.html",
+        customers=customers,
+        balances=balances
+    )
 
 
 @app.route("/ingredients")
