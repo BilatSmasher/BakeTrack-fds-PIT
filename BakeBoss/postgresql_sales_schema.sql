@@ -55,9 +55,7 @@ CREATE TABLE IF NOT EXISTS sale (
     CONSTRAINT ck_sale_payment_method
         CHECK (payment_method IN ('Cash', 'Credit')),
     CONSTRAINT ck_sale_total_nonnegative
-        CHECK (total >= 0),
-    CONSTRAINT ck_sale_status
-        CHECK (status IN ('Completed', 'Voided'))
+        CHECK (total >= 0)
 );
 
 CREATE TABLE IF NOT EXISTS sale_item (

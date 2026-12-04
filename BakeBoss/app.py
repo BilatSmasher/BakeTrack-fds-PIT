@@ -43,6 +43,12 @@ login_manager.login_message = "Please log in to continue."
 
 class User(UserMixin, db.Model):
     __tablename__ = "app_user"
+    __table_args__ = (
+        db.CheckConstraint(
+            "role IN ('Owner / Inventory Manager', 'Cashier', 'Master Baker')",
+            name="ck_app_user_role"
+        ),
+    )
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
@@ -57,7 +63,12 @@ class User(UserMixin, db.Model):
 
 class Product(db.Model):
     __tablename__ = "sample_product_dataset"
-
+    __table_args__ = (
+        db.CheckConstraint("unit_price >= 0", name="ck_product_unit_price_nonnegative"),
+        db.CheckConstraint("quantity_sold >= 0", name="ck_product_quantity_sold_nonnegative"),
+        db.CheckConstraint("total_sales >= 0", name="ck_product_total_sales_nonnegative"),
+        db.CheckConstraint("stock_quantity >= 0", name="ck_product_stock_quantity_nonnegative"),
+    )
     product_id = db.Column(db.String(10), primary_key=True)
     product_name = db.Column(db.String(100), nullable=False)
     category = db.Column(db.String(50), nullable=False)
@@ -68,6 +79,9 @@ class Product(db.Model):
 
 
 class Customer(db.Model):
+    __table_args__ = (
+        db.CheckConstraint("credit_limit >= 0", name="ck_customer_credit_limit_nonnegative"),
+    )   
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(120), nullable=False)
     phone = db.Column(db.String(40))
@@ -75,6 +89,17 @@ class Customer(db.Model):
 
 
 class Sale(db.Model):
+    __table_args__ = (
+        db.CheckConstraint(
+            "order_type IN ('Walk-in', 'On-call')",
+            name="ck_sale_order_type"
+        ),
+        db.CheckConstraint(
+            "payment_method IN ('Cash', 'Credit')",
+            name="ck_sale_payment_method"
+        ),
+        db.CheckConstraint("total >= 0", name="ck_sale_total_nonnegative"),
+    )
     id = db.Column(db.Integer, primary_key=True)
     order_number = db.Column(db.String(30), unique=True, nullable=False)
     order_type = db.Column(db.String(20), nullable=False)  # Walk-in / On-call
@@ -90,6 +115,11 @@ class Sale(db.Model):
 
 
 class SaleItem(db.Model):
+    __table_args__ = (
+        db.CheckConstraint("quantity > 0", name="ck_sale_item_quantity_positive"),
+        db.CheckConstraint("unit_price >= 0", name="ck_sale_item_unit_price_nonnegative"),
+        db.CheckConstraint("line_total >= 0", name="ck_sale_item_line_total_nonnegative"),
+    )
     id = db.Column(db.Integer, primary_key=True)
     sale_id = db.Column(db.Integer, db.ForeignKey("sale.id"), nullable=False)
     product_id = db.Column(db.String(10), db.ForeignKey("sample_product_dataset.product_id"), nullable=False)
@@ -102,6 +132,9 @@ class SaleItem(db.Model):
 
 
 class CreditPayment(db.Model):
+    __table_args__ = (
+        db.CheckConstraint("amount > 0", name="ck_credit_payment_amount_positive"),
+    )
     id = db.Column(db.Integer, primary_key=True)
     customer_id = db.Column(db.Integer, db.ForeignKey("customer.id"), nullable=False)
     amount = db.Column(db.Numeric(10, 2), nullable=False)
@@ -113,6 +146,10 @@ class CreditPayment(db.Model):
 
 class InventoryItem(db.Model):
     __tablename__ = "inventory_item"
+    __table_args__ = (
+        db.CheckConstraint("quantity_on_hand >= 0", name="ck_inventory_quantity_nonnegative"),
+        db.CheckConstraint("reorder_level >= 0", name="ck_inventory_reorder_level_nonnegative"),
+    )
     id = db.Column(db.Integer, primary_key=True)
     item_name = db.Column(db.String(120), nullable=False, unique=True)
     category = db.Column(db.String(60), nullable=False, default="Ingredients")
@@ -150,6 +187,12 @@ class CalendarEvent(db.Model):
 
 
 class InventoryMovement(db.Model):
+    __table_args__ = (
+        db.CheckConstraint(
+            "balance_after >= 0",
+            name="ck_inventory_movement_balance_nonnegative"
+        ),
+    )
     id = db.Column(db.Integer, primary_key=True)
     inventory_item_id = db.Column(db.Integer, db.ForeignKey("inventory_item.id"), nullable=True)
     product_id = db.Column(db.String(10), db.ForeignKey("sample_product_dataset.product_id"), nullable=True)
@@ -719,13 +762,13 @@ CHECK_CONSTRAINTS = [
     ("sample_product_dataset", "ck_product_unit_price_nonnegative", "unit_price >= 0", {"unit_price"}),
     ("sample_product_dataset", "ck_product_quantity_sold_nonnegative", "quantity_sold >= 0", {"quantity_sold"}),
     ("sample_product_dataset", "ck_product_total_sales_nonnegative", "total_sales >= 0", {"total_sales"}),
-    ("sample_product_dataset", "ck_product_stock_nonnegative", "stock_quantity >= 0", {"stock_quantity"}),
+    ("sample_product_dataset", "ck_product_stock_quantity_nonnegative", "stock_quantity >= 0", {"stock_quantity"}),
 
     ("customer", "ck_customer_credit_limit_nonnegative", "credit_limit >= 0", {"credit_limit"}),
 
     ("sale", "ck_sale_total_nonnegative", "total >= 0", {"total"}),
-    ("sale", "ck_sale_order_type_valid", "order_type IN ('Walk-in', 'On-call')", {"order_type"}),
-    ("sale", "ck_sale_payment_method_valid", "payment_method IN ('Cash', 'Credit')", {"payment_method"}),
+    ("sale", "ck_sale_order_type", "order_type IN ('Walk-in', 'On-call')", {"order_type"}),
+    ("sale", "ck_sale_payment_method", "payment_method IN ('Cash', 'Credit')", {"payment_method"}),
 
     ("sale_item", "ck_sale_item_quantity_positive", "quantity > 0", {"quantity"}),
     ("sale_item", "ck_sale_item_unit_price_nonnegative", "unit_price >= 0", {"unit_price"}),
@@ -734,18 +777,16 @@ CHECK_CONSTRAINTS = [
     ("credit_payment", "ck_credit_payment_amount_positive", "amount > 0", {"amount"}),
 
     ("inventory_item", "ck_inventory_quantity_nonnegative", "quantity_on_hand >= 0", {"quantity_on_hand"}),
-    ("inventory_item", "ck_inventory_reorder_nonnegative", "reorder_level >= 0", {"reorder_level"}),
+    ("inventory_item", "ck_inventory_reorder_level_nonnegative", "reorder_level >= 0", {"reorder_level"}),
 
     ("inventory_movement", "ck_inventory_movement_balance_nonnegative", "balance_after >= 0", {"balance_after"}),
     ("inventory_movement", "ck_inventory_movement_type_valid",
      "movement_type IN ('Opening stock', 'Stock adjustment', 'Delivery', 'Sale', 'Sale void')",
      {"movement_type"}),
-
-    ("app_user", "ck_app_user_role_valid",
+    ("app_user", "ck_app_user_role",
      "role IN ('Owner / Inventory Manager', 'Cashier', 'Master Baker')",
      {"role"}),
 ]
-
 
 @app.cli.command("apply-constraints")
 def apply_constraints():
