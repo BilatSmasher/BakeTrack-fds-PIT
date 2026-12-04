@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="sub">Sales performance based on recorded POS transactions.</div>
+<div class="sub">Sales performance based on completed POS transactions. Voided transactions are excluded from reports and totals.</div>
 
 
 <h3>Today's sales summary</h3>
@@ -29,7 +29,7 @@
   <div class="stat">
     <div class="stat-top">Gross sales</div>
     <div class="stat-value">₱{{ '%.2f'|format(total|float) }}</div>
-    <div class="stat-foot">All recorded transactions</div>
+    <div class="stat-foot">Completed transactions only</div>
   </div>
   <div class="stat">
     <div class="stat-top">Cash sales</div>
@@ -43,8 +43,8 @@
   </div>
   <div class="stat">
     <div class="stat-top">Transactions</div>
-    <div class="stat-value">{{ sales_rows|length }}</div>
-    <div class="stat-foot">Sales records</div>
+    <div class="stat-value">{{ active_count }}</div>
+    <div class="stat-foot">Completed sales records</div>
   </div>
 </div>
 
@@ -77,7 +77,7 @@
         </tr>
         {% else %}
         <tr>
-          <td colspan="5" class="empty">No sales data yet.</td>
+          <td colspan="6" class="empty">No sales data yet.</td>
         </tr>
         {% endfor %}
       </tbody>
