@@ -1,11 +1,10 @@
-
 import os
 import csv
 from pathlib import Path
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation
- 
+
 import click
 from flask import Flask, flash, jsonify, redirect, render_template, request, url_for, session, abort
 from flask_login import LoginManager, UserMixin, current_user, login_required, login_user, logout_user
@@ -14,13 +13,13 @@ from sqlalchemy import func, inspect, text
 from werkzeug.security import check_password_hash, generate_password_hash
 from flask_wtf.csrf import CSRFProtect, generate_csrf
 from functools import wraps
- 
+
 app = Flask(__name__, template_folder="templates", static_folder="static")
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
 if not app.config["SECRET_KEY"]:
     raise RuntimeError("SECRET_KEY environment variable is required. Set it before starting BakeBoss.")
 csrf = CSRFProtect(app)
- 
+
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
     "DATABASE_URL", "sqlite:///bakeboss.db"
 )
@@ -33,30 +32,29 @@ elif app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgresql://"):
         "postgresql://", "postgresql+psycopg://", 1
     )
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
- 
+
 db = SQLAlchemy(app)
 login_manager = LoginManager(app)
 login_manager.login_view = "login"
 login_manager.login_message = "Please log in to continue."
- 
+
 class User(UserMixin, db.Model):
     __tablename__ = "app_user"
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(40), nullable=False)
-    is_active = db.Column(db.Boolean, nullable=False, default=True, server_default=text("true"))
- 
+
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
- 
+
     def check_password(self, password):
         return check_password_hash(self.password_hash, password)
- 
- 
+
+
 class Product(db.Model):
     __tablename__ = "sample_product_dataset"
- 
+
     product_id = db.Column(db.String(10), primary_key=True)
     product_name = db.Column(db.String(100), nullable=False)
     category = db.Column(db.String(50), nullable=False)
@@ -64,17 +62,15 @@ class Product(db.Model):
     quantity_sold = db.Column(db.Integer, nullable=False, default=0)
     total_sales = db.Column(db.Numeric(10, 2), nullable=False, default=0)
     stock_quantity = db.Column(db.Integer, nullable=False, default=0)
-    is_active = db.Column(db.Boolean, nullable=False, default=True, server_default=text("true"))
- 
- 
+
+
 class Customer(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(120), nullable=False)
     phone = db.Column(db.String(40))
     credit_limit = db.Column(db.Numeric(10, 2), nullable=False, default=0)
-    is_active = db.Column(db.Boolean, nullable=False, default=True, server_default=text("true"))
- 
- 
+
+
 class Sale(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     order_number = db.Column(db.String(30), unique=True, nullable=False)
@@ -84,13 +80,12 @@ class Sale(db.Model):
     contact_number = db.Column(db.String(40))
     payment_method = db.Column(db.String(10), nullable=False)  # Cash / Credit
     total = db.Column(db.Numeric(10, 2), nullable=False)
-    status = db.Column(db.String(20), nullable=False, default="Completed", server_default="Completed")
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     created_by = db.Column(db.Integer, db.ForeignKey("app_user.id"), nullable=False)
     customer = db.relationship("Customer", backref="sales")
     creator = db.relationship("User")
- 
- 
+
+
 class SaleItem(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     sale_id = db.Column(db.Integer, db.ForeignKey("sale.id"), nullable=False)
@@ -101,8 +96,8 @@ class SaleItem(db.Model):
     line_total = db.Column(db.Numeric(10, 2), nullable=False)
     sale = db.relationship("Sale", backref=db.backref("items", cascade="all, delete-orphan"))
     product = db.relationship("Product")
- 
- 
+
+
 class CreditPayment(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     customer_id = db.Column(db.Integer, db.ForeignKey("customer.id"), nullable=False)
@@ -111,8 +106,8 @@ class CreditPayment(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     created_by = db.Column(db.Integer, db.ForeignKey("app_user.id"), nullable=False)
     customer = db.relationship("Customer", backref="credit_payments")
- 
- 
+
+
 class InventoryItem(db.Model):
     __tablename__ = "inventory_item"
     id = db.Column(db.Integer, primary_key=True)
@@ -122,7 +117,7 @@ class InventoryItem(db.Model):
     unit = db.Column(db.String(20), nullable=False, default="pcs")
     reorder_level = db.Column(db.Numeric(12, 3), nullable=False, default=0)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
- 
+
     @property
     def stock_status(self):
         quantity = Decimal(str(self.quantity_on_hand))
@@ -132,8 +127,8 @@ class InventoryItem(db.Model):
         if quantity <= threshold:
             return "Low stock"
         return "In stock"
- 
- 
+
+
 class Supplier(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(120), nullable=False, unique=True)
@@ -141,16 +136,16 @@ class Supplier(db.Model):
     phone = db.Column(db.String(40), default="")
     email = db.Column(db.String(120), default="")
     supplies = db.Column(db.String(180), default="")
- 
- 
+
+
 class CalendarEvent(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     title = db.Column(db.String(140), nullable=False)
     event_date = db.Column(db.Date, nullable=False)
     event_type = db.Column(db.String(40), default="General")
     notes = db.Column(db.String(255), default="")
- 
- 
+
+
 class InventoryMovement(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     inventory_item_id = db.Column(db.Integer, db.ForeignKey("inventory_item.id"), nullable=True)
@@ -165,30 +160,26 @@ class InventoryMovement(db.Model):
     inventory_item = db.relationship("InventoryItem")
     product = db.relationship("Product")
     user = db.relationship("User")
- 
- 
+
+
 class LoginAttempt(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), nullable=False, index=True)
     ip_address = db.Column(db.String(64), nullable=False, index=True)
     attempted_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
     succeeded = db.Column(db.Boolean, nullable=False, default=False)
- 
- 
+
+
 @login_manager.user_loader
 def load_user(user_id):
-    user = db.session.get(User, int(user_id))
-    return user if user and user.is_active else None
- 
- 
+    return db.session.get(User, int(user_id))
+
+
 def roles_required(*allowed_roles):
     def decorator(view):
         @wraps(view)
         @login_required
         def wrapped(*args, **kwargs):
-            if not current_user.is_active:
-                logout_user()
-                return redirect(url_for("login"))
             if current_user.role not in allowed_roles:
                 if request.path.startswith("/api/"):
                     return jsonify(error="You do not have permission to do that."), 403
@@ -197,26 +188,26 @@ def roles_required(*allowed_roles):
             return view(*args, **kwargs)
         return wrapped
     return decorator
- 
- 
+
+
 def role_landing(role):
     return {"Owner / Inventory Manager": "dashboard", "Cashier": "dashboard", "Master Baker": "ingredients"}.get(role, "dashboard")
- 
- 
+
+
 SALES_ROLES = ("Owner / Inventory Manager", "Cashier")
 ALL_ROLES = ("Owner / Inventory Manager", "Cashier", "Master Baker")
- 
- 
+
+
 def customer_balance(customer_id):
     credit_sales = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(
-        Sale.customer_id == customer_id, Sale.payment_method == "Credit", Sale.status == "Completed"
+        Sale.customer_id == customer_id, Sale.payment_method == "Credit"
     ).scalar()
     payments = db.session.query(func.coalesce(func.sum(CreditPayment.amount), 0)).filter(
         CreditPayment.customer_id == customer_id
     ).scalar()
     return Decimal(str(credit_sales)) - Decimal(str(payments))
- 
- 
+
+
 @app.context_processor
 def inject_inventory_alerts():
     if not current_user.is_authenticated:
@@ -227,8 +218,8 @@ def inject_inventory_alerts():
         return {"inventory_alert_count": len(alerts), "inventory_alert_items": alerts, "csrf_token": generate_csrf}
     except Exception:
         return {"inventory_alert_count": 0, "inventory_alert_items": [], "csrf_token": generate_csrf}
- 
- 
+
+
 def money(value):
     try:
         amount = Decimal(str(value))
@@ -237,20 +228,20 @@ def money(value):
         return amount.quantize(Decimal("0.01"))
     except (InvalidOperation, ValueError):
         raise ValueError("Enter a valid non-negative amount.")
- 
- 
+
+
 @app.route("/health")
 def health():
     return jsonify(status="ok")
- 
- 
+
+
 @app.route("/")
 def index():
     if current_user.is_authenticated:
         return redirect(url_for(role_landing(current_user.role)))
     return redirect(url_for("login"))
- 
- 
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if current_user.is_authenticated:
@@ -264,7 +255,7 @@ def login():
         if recent_failures >= 5:
             flash("Too many failed login attempts. Try again in 15 minutes.", "error")
             return render_template("login.html"), 429
-        user = User.query.filter_by(username=username, is_active=True).first()
+        user = User.query.filter_by(username=username).first()
         success = bool(user and user.check_password(password))
         db.session.add(LoginAttempt(username=username[:80] or "unknown", ip_address=ip[:64], succeeded=success))
         db.session.commit()
@@ -275,15 +266,15 @@ def login():
             return redirect(url_for(role_landing(user.role)))
         flash("Incorrect username or password.", "error")
     return render_template("login.html")
- 
- 
+
+
 @app.route("/logout", methods=["POST"])
 @login_required
 def logout():
     logout_user()
     return redirect(url_for("login"))
- 
- 
+
+
 @app.route("/dashboard")
 @roles_required(*ALL_ROLES)
 def dashboard():
@@ -291,31 +282,31 @@ def dashboard():
     today = local_now.date()
     day_start = (local_now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(hours=8)).replace(tzinfo=None)
     day_end = day_start + timedelta(days=1)
-    today_query = Sale.query.filter(Sale.status == "Completed", Sale.created_at >= day_start, Sale.created_at < day_end)
-    today_sales = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(Sale.status == "Completed", Sale.created_at >= day_start, Sale.created_at < day_end).scalar()
-    today_cash = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(Sale.status == "Completed", Sale.created_at >= day_start, Sale.created_at < day_end, Sale.payment_method == "Cash").scalar()
-    today_credit = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(Sale.status == "Completed", Sale.created_at >= day_start, Sale.created_at < day_end, Sale.payment_method == "Credit").scalar()
+    today_query = Sale.query.filter(Sale.created_at >= day_start, Sale.created_at < day_end)
+    today_sales = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(Sale.created_at >= day_start, Sale.created_at < day_end).scalar()
+    today_cash = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(Sale.created_at >= day_start, Sale.created_at < day_end, Sale.payment_method == "Cash").scalar()
+    today_credit = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(Sale.created_at >= day_start, Sale.created_at < day_end, Sale.payment_method == "Credit").scalar()
     today_count = today_query.count()
-    recent_sales = Sale.query.filter_by(status="Completed").order_by(Sale.created_at.desc()).limit(6).all()
+    recent_sales = Sale.query.order_by(Sale.created_at.desc()).limit(6).all()
     low_items = [x for x in InventoryItem.query.all() if x.stock_status != "In stock"]
     return render_template("dashboard.html", today_sales=today_sales, today_cash=today_cash, today_credit=today_credit, today_count=today_count, sales_count=Sale.query.count(),
         product_count=Product.query.count(), low_items=low_items, recent_sales=recent_sales,
         inventory_count=InventoryItem.query.count())
- 
- 
+
+
 @app.route("/pos")
 @roles_required(*ALL_ROLES)
 def pos():
     return redirect(url_for("sales"))
- 
- 
+
+
 @app.route("/orders")
 @roles_required(*ALL_ROLES)
 def orders():
     rows = Sale.query.order_by(Sale.created_at.desc()).limit(100).all()
     return render_template("module_table.html", title="Orders", subtitle="Walk-in and on-call orders recorded through POS.", rows=rows, module="orders")
- 
- 
+
+
 @app.route("/products", methods=["GET", "POST"])
 @roles_required("Owner / Inventory Manager")
 def products_page():
@@ -347,14 +338,10 @@ def products_page():
             db.session.rollback()
             flash(str(exc), "error")
         return redirect(url_for("products_page"))
-    show_inactive = request.args.get("show_inactive", "0") == "1"
-    product_query = Product.query
-    if not show_inactive:
-        product_query = product_query.filter_by(is_active=True)
-    rows = product_query.order_by(Product.product_name).all()
-    return render_template("products.html", products=rows, show_inactive=show_inactive)
- 
- 
+    rows = Product.query.order_by(Product.product_name).all()
+    return render_template("products.html", products=rows)
+
+
 @app.route("/customers", methods=["GET", "POST"])
 @roles_required("Owner / Inventory Manager")
 def customers_page():
@@ -379,69 +366,17 @@ def customers_page():
             db.session.rollback()
             flash(str(exc), "error")
         return redirect(url_for("customers_page"))
-    show_inactive = request.args.get("show_inactive", "0") == "1"
-    customer_query = Customer.query
-    if not show_inactive:
-        customer_query = customer_query.filter_by(is_active=True)
-    customers = customer_query.order_by(Customer.name).all()
-    return render_template("customers.html", customers=customers, balances={c.id: customer_balance(c.id) for c in customers}, show_inactive=show_inactive)
- 
- 
-@app.route("/products/<string:product_id>/deactivate", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def deactivate_product(product_id):
-    product = db.session.get(Product, product_id)
-    if not product:
-        abort(404)
-    product.is_active = False
-    db.session.commit()
-    flash("Product deactivated. Existing sales history was preserved.", "success")
-    return redirect(url_for("products_page", show_inactive=request.args.get("show_inactive", "0")))
- 
- 
-@app.route("/products/<string:product_id>/reactivate", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def reactivate_product(product_id):
-    product = db.session.get(Product, product_id)
-    if not product:
-        abort(404)
-    product.is_active = True
-    db.session.commit()
-    flash("Product reactivated.", "success")
-    return redirect(url_for("products_page", show_inactive="1"))
- 
- 
-@app.route("/customers/<int:customer_id>/deactivate", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def deactivate_customer(customer_id):
-    customer = db.session.get(Customer, customer_id)
-    if not customer:
-        abort(404)
-    customer.is_active = False
-    db.session.commit()
-    flash("Customer deactivated. Credit and payment history was preserved.", "success")
-    return redirect(url_for("customers_page", show_inactive=request.args.get("show_inactive", "0")))
- 
- 
-@app.route("/customers/<int:customer_id>/reactivate", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def reactivate_customer(customer_id):
-    customer = db.session.get(Customer, customer_id)
-    if not customer:
-        abort(404)
-    customer.is_active = True
-    db.session.commit()
-    flash("Customer reactivated.", "success")
-    return redirect(url_for("customers_page", show_inactive="1"))
- 
- 
+    customers = Customer.query.order_by(Customer.name).all()
+    return render_template("customers.html", customers=customers, balances={c.id: customer_balance(c.id) for c in customers})
+
+
 @app.route("/ingredients")
 @roles_required(*ALL_ROLES)
 def ingredients():
     rows = InventoryItem.query.filter(func.lower(InventoryItem.category).like("%ingredient%")).order_by(InventoryItem.item_name).all()
     return render_template("module_table.html", title="Ingredients", subtitle="Track baking ingredients, quantities, units, and reorder thresholds.", rows=rows, module="ingredients", can_manage=current_user.role == "Owner / Inventory Manager")
- 
- 
+
+
 @app.route("/suppliers", methods=["GET", "POST"])
 @roles_required(*ALL_ROLES)
 def suppliers():
@@ -462,8 +397,8 @@ def suppliers():
             flash("Supplier added.", "success")
         return redirect(url_for("suppliers"))
     return render_template("module_table.html", title="Suppliers", subtitle="Maintain bakery supplier contacts and supplied items.", rows=Supplier.query.order_by(Supplier.name).all(), module="suppliers", can_manage=current_user.role == "Owner / Inventory Manager")
- 
- 
+
+
 @app.route("/calendar", methods=["GET", "POST"])
 @roles_required(*ALL_ROLES)
 def calendar():
@@ -483,12 +418,12 @@ def calendar():
         return redirect(url_for("calendar"))
     events = CalendarEvent.query.order_by(CalendarEvent.event_date).all()
     return render_template("module_table.html", title="Calendar", subtitle="Plan deliveries, inventory counts, production, and order deadlines.", rows=events, module="calendar", can_manage=current_user.role == "Owner / Inventory Manager")
- 
- 
+
+
 @app.route("/reports")
 @roles_required(*ALL_ROLES)
 def reports():
-    sales_rows = Sale.query.filter_by(status="Completed").order_by(Sale.created_at.desc()).all()
+    sales_rows = Sale.query.order_by(Sale.created_at.desc()).all()
     total = sum((Decimal(str(x.total)) for x in sales_rows), Decimal("0.00"))
     cash = sum((Decimal(str(x.total)) for x in sales_rows if x.payment_method == "Cash"), Decimal("0.00"))
     credit = sum((Decimal(str(x.total)) for x in sales_rows if x.payment_method == "Credit"), Decimal("0.00"))
@@ -497,9 +432,9 @@ def reports():
     today_total = sum((Decimal(str(x.total)) for x in today_rows), Decimal("0.00"))
     today_cash = sum((Decimal(str(x.total)) for x in today_rows if x.payment_method == "Cash"), Decimal("0.00"))
     today_credit = sum((Decimal(str(x.total)) for x in today_rows if x.payment_method == "Credit"), Decimal("0.00"))
-    return render_template("reports.html", sales_rows=sales_rows, total=total, cash=cash, credit=credit, today_total=today_total, today_cash=today_cash, today_credit=today_credit, today_count=len(today_rows), active_count=len(sales_rows))
- 
- 
+    return render_template("reports.html", sales_rows=sales_rows, total=total, cash=cash, credit=credit, today_total=today_total, today_cash=today_cash, today_credit=today_credit, today_count=len(today_rows))
+
+
 @app.route("/settings", methods=["GET", "POST"])
 @roles_required(*ALL_ROLES)
 def settings():
@@ -515,52 +450,15 @@ def settings():
             db.session.commit()
             flash("Password updated.", "success")
         return redirect(url_for("settings"))
-    show_inactive_accounts = request.args.get("show_inactive", "0") == "1"
-    users = []
-    if current_user.role == "Owner / Inventory Manager":
-        user_query = User.query
-        if not show_inactive_accounts:
-            user_query = user_query.filter_by(is_active=True)
-        users = user_query.order_by(User.username).all()
-    return render_template("settings.html", users=users, show_inactive_accounts=show_inactive_accounts)
- 
- 
-@app.route("/users/<int:user_id>/deactivate", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def deactivate_user(user_id):
-    user = db.session.get(User, user_id)
-    if not user:
-        abort(404)
-    if user.id == current_user.id:
-        flash("You cannot deactivate your own account.", "error")
-        return redirect(url_for("settings"))
-    if user.role == "Owner / Inventory Manager" and User.query.filter_by(role="Owner / Inventory Manager", is_active=True).count() <= 1:
-        flash("The last active owner account cannot be deactivated.", "error")
-        return redirect(url_for("settings"))
-    user.is_active = False
-    db.session.commit()
-    flash("User account deactivated.", "success")
-    return redirect(url_for("settings", show_inactive=1))
- 
- 
-@app.route("/users/<int:user_id>/reactivate", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def reactivate_user(user_id):
-    user = db.session.get(User, user_id)
-    if not user:
-        abort(404)
-    user.is_active = True
-    db.session.commit()
-    flash("User account reactivated.", "success")
-    return redirect(url_for("settings", show_inactive=1))
- 
- 
+    return render_template("settings.html")
+
+
 @app.route("/sales")
 @roles_required(*ALL_ROLES)
 def sales():
     sales_rows = Sale.query.order_by(Sale.created_at.desc()).limit(100).all()
-    products = Product.query.filter_by(is_active=True).order_by(Product.product_name).all()
-    customers = Customer.query.filter_by(is_active=True).order_by(Customer.name).all()
+    products = Product.query.order_by(Product.product_name).all()
+    customers = Customer.query.order_by(Customer.name).all()
     customer_data = [
         {"id": c.id, "name": c.name, "phone": c.phone or "",
          "credit_limit": str(c.credit_limit), "balance": str(customer_balance(c.id))}
@@ -568,11 +466,10 @@ def sales():
     ]
     return render_template(
         "sales.html", sales=sales_rows, products=products, customers=customer_data,
-        can_record=current_user.role in SALES_ROLES,
-        can_void=current_user.role == "Owner / Inventory Manager"
+        can_record=current_user.role in SALES_ROLES
     )
- 
- 
+
+
 @app.route("/inventory", methods=["GET", "POST"])
 @roles_required(*ALL_ROLES)
 def inventory():
@@ -613,8 +510,8 @@ def inventory():
     items = InventoryItem.query.order_by(InventoryItem.item_name).all()
     return render_template("inventory.html", items=items,
         can_manage=current_user.role == "Owner / Inventory Manager")
- 
- 
+
+
 @app.route("/deliveries", methods=["GET", "POST"])
 @roles_required("Owner / Inventory Manager")
 def deliveries():
@@ -638,8 +535,8 @@ def deliveries():
     items = InventoryItem.query.order_by(InventoryItem.item_name).all()
     movements = InventoryMovement.query.order_by(InventoryMovement.created_at.desc()).limit(200).all()
     return render_template("deliveries.html", items=items, movements=movements)
- 
- 
+
+
 @app.route("/inventory/<int:item_id>/adjust", methods=["POST"])
 @roles_required("Owner / Inventory Manager")
 def adjust_inventory(item_id):
@@ -665,8 +562,8 @@ def adjust_inventory(item_id):
         db.session.rollback()
         flash("Enter valid non-negative quantities.", "error")
     return redirect(url_for("inventory"))
- 
- 
+
+
 @app.route("/api/sales", methods=["POST"])
 @roles_required(*SALES_ROLES)
 def create_sale():
@@ -680,8 +577,8 @@ def create_sale():
             raise ValueError("Choose Cash or Credit.")
         customer_id = int(data["customer_id"]) if data.get("customer_id") else None
         customer = db.session.get(Customer, customer_id) if customer_id else None
-        if customer_id and (not customer or not customer.is_active):
-            raise ValueError("Selected customer was not found or is inactive.")
+        if customer_id and not customer:
+            raise ValueError("Selected customer was not found.")
         customer_name = (data.get("customer_name") or (customer.name if customer else "")).strip()
         contact = (data.get("contact_number") or (customer.phone if customer else "")).strip()
         if payment_method == "Credit" and not customer:
@@ -694,8 +591,8 @@ def create_sale():
         for raw in raw_items:
             product = db.session.get(Product, str(raw.get("product_id", "")))
             quantity = int(raw.get("quantity", 0))
-            if not product or not product.is_active:
-                raise ValueError("A selected product is unavailable or inactive.")
+            if not product:
+                raise ValueError("A selected product is unavailable.")
             if quantity < 1 or quantity > 10000:
                 raise ValueError("Quantity must be at least 1.")
             unit_price = Decimal(str(product.unit_price))
@@ -741,70 +638,8 @@ def create_sale():
     except (ValueError, KeyError, TypeError, InvalidOperation) as exc:
         db.session.rollback()
         return jsonify(error=str(exc)), 400
- 
- 
-@app.route("/sales/<int:sale_id>/void", methods=["POST"])
-@roles_required("Owner / Inventory Manager")
-def void_sale(sale_id):
-    sale = Sale.query.filter_by(id=sale_id).with_for_update().first()
-    if not sale:
-        abort(404)
-    if sale.status == "Voided":
-        flash("This sale has already been voided.", "error")
-        return redirect(url_for("sales"))
-    if sale.status != "Completed":
-        flash("Only completed sales can be voided.", "error")
-        return redirect(url_for("sales"))
-    try:
-        if sale.payment_method == "Credit" and sale.customer_id is not None:
-            remaining_credit_sales = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(
-                Sale.customer_id == sale.customer_id, Sale.payment_method == "Credit",
-                Sale.status == "Completed", Sale.id != sale.id
-            ).scalar()
-            payments = db.session.query(func.coalesce(func.sum(CreditPayment.amount), 0)).filter(
-                CreditPayment.customer_id == sale.customer_id
-            ).scalar()
-            if Decimal(str(remaining_credit_sales)) - Decimal(str(payments)) < 0:
-                flash("This credit sale cannot be voided because recorded customer payments would exceed the remaining completed credit sales. Review the payment history first.", "error")
-                return redirect(url_for("sales"))
-        claimed = db.session.query(Sale).filter(
-            Sale.id == sale.id, Sale.status == "Completed"
-        ).update({Sale.status: "Voided"}, synchronize_session=False)
-        if claimed != 1:
-            db.session.rollback()
-            flash("This sale has already been voided.", "error")
-            return redirect(url_for("sales"))
-        void_quantities = {}
-        void_totals = {}
-        for item in sale.items:
-            void_quantities[item.product_id] = void_quantities.get(item.product_id, 0) + item.quantity
-            void_totals[item.product_id] = void_totals.get(item.product_id, Decimal("0.00")) + Decimal(str(item.line_total))
-        for product_id, quantity in void_quantities.items():
-            product = db.session.get(Product, product_id)
-            if not product:
-                raise ValueError(f"Product {product_id} is missing; sale was not voided.")
-            existing_adjustment = InventoryMovement.query.filter_by(
-                product_id=product_id, movement_type="Sale void", reference=sale.order_number
-            ).first()
-            if not existing_adjustment:
-                product.stock_quantity += quantity
-                product.quantity_sold = max(0, product.quantity_sold - quantity)
-                product.total_sales = max(Decimal("0.00"), (Decimal(str(product.total_sales)) - void_totals[product_id]).quantize(Decimal("0.01")))
-                db.session.add(InventoryMovement(
-                    product_id=product_id, movement_type="Sale void",
-                    quantity_change=quantity, balance_after=product.stock_quantity,
-                    reference=sale.order_number, notes="Finished stock restored from voided sale",
-                    created_by=current_user.id
-                ))
-        sale.status = "Voided"
-        db.session.commit()
-        flash("Sale voided. Its history was retained and finished-product stock restored.", "success")
-    except (ValueError, InvalidOperation) as exc:
-        db.session.rollback()
-        flash(str(exc), "error")
-    return redirect(url_for("sales"))
- 
- 
+
+
 @app.route("/api/customers/<int:customer_id>/payment", methods=["POST"])
 @roles_required(*SALES_ROLES)
 def record_credit_payment(customer_id):
@@ -829,19 +664,19 @@ def record_credit_payment(customer_id):
     except ValueError as exc:
         db.session.rollback()
         return jsonify(error=str(exc)), 400
- 
- 
+
+
 @app.route("/api/customers")
 @roles_required(*ALL_ROLES)
 def customer_balances():
-    rows = Customer.query.filter_by(is_active=True).order_by(Customer.name).all()
+    rows = Customer.query.order_by(Customer.name).all()
     return jsonify([
         {"id": c.id, "name": c.name, "credit_limit": str(c.credit_limit),
          "balance": str(customer_balance(c.id))}
         for c in rows
     ])
- 
- 
+
+
 @app.cli.command("init-db")
 def init_db():
     """Create tables and add sample products/customers if the database is empty."""
@@ -850,18 +685,6 @@ def init_db():
     if "stock_quantity" not in columns:
         db.session.execute(text("ALTER TABLE sample_product_dataset ADD COLUMN stock_quantity INTEGER NOT NULL DEFAULT 0"))
         db.session.commit()
-    migrations = {
-        "app_user": {"is_active": "BOOLEAN NOT NULL DEFAULT TRUE"},
-        "sample_product_dataset": {"is_active": "BOOLEAN NOT NULL DEFAULT TRUE"},
-        "customer": {"is_active": "BOOLEAN NOT NULL DEFAULT TRUE"},
-        "sale": {"status": "VARCHAR(20) NOT NULL DEFAULT 'Completed'"},
-    }
-    for table_name, new_columns in migrations.items():
-        existing_columns = {column["name"] for column in inspect(db.engine).get_columns(table_name)}
-        for column_name, column_definition in new_columns.items():
-            if column_name not in existing_columns:
-                db.session.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_definition}"))
-    db.session.commit()
     seed_file = Path(__file__).with_name("product_seed.csv")
     if seed_file.exists() and Product.query.count() == 0:
         with seed_file.open(newline="", encoding="utf-8") as csv_file:
@@ -891,62 +714,8 @@ def init_db():
             db.session.add(user)
     db.session.commit()
     click.echo("Database initialized. Sample records use dummy data.")
- 
- 
-CHECK_CONSTRAINTS = [
-    ("sample_product_dataset", "ck_product_unit_price_nonneg", "unit_price >= 0"),
-    ("sample_product_dataset", "ck_product_quantity_sold_nonneg", "quantity_sold >= 0"),
-    ("sample_product_dataset", "ck_product_total_sales_nonneg", "total_sales >= 0"),
-    ("sample_product_dataset", "ck_product_stock_nonneg", "stock_quantity >= 0"),
-    ("customer", "ck_customer_credit_limit_nonneg", "credit_limit >= 0"),
-    ("sale", "ck_sale_total_nonneg", "total >= 0"),
-    ("sale", "ck_sale_order_type", "order_type IN ('Walk-in', 'On-call')"),
-    ("sale", "ck_sale_payment_method", "payment_method IN ('Cash', 'Credit')"),
-    ("sale", "ck_sale_status", "status IN ('Completed', 'Voided')"),
-    ("sale_item", "ck_sale_item_quantity_pos", "quantity > 0"),
-    ("sale_item", "ck_sale_item_unit_price_nonneg", "unit_price >= 0"),
-    ("sale_item", "ck_sale_item_line_total_nonneg", "line_total >= 0"),
-    ("credit_payment", "ck_credit_payment_amount_pos", "amount > 0"),
-    ("inventory_item", "ck_inventory_qty_nonneg", "quantity_on_hand >= 0"),
-    ("inventory_item", "ck_inventory_reorder_nonneg", "reorder_level >= 0"),
-    ("inventory_movement", "ck_movement_balance_nonneg", "balance_after >= 0"),
-    ("inventory_movement", "ck_movement_type",
-     "movement_type IN ('Opening stock', 'Stock adjustment', 'Delivery', 'Sale', 'Sale void')"),
-    ("app_user", "ck_app_user_role",
-     "role IN ('Owner / Inventory Manager', 'Cashier', 'Master Baker')"),
-]
- 
- 
-@app.cli.command("apply-constraints")
-def apply_constraints():
-    """Apply CHECK constraints to the PostgreSQL database (safe to re-run)."""
-    if db.engine.dialect.name != "postgresql":
-        raise click.ClickException("apply-constraints only supports PostgreSQL. Set DATABASE_URL to a PostgreSQL database.")
-    added, skipped, failed = 0, 0, 0
-    for table_name, constraint_name, condition in CHECK_CONSTRAINTS:
-        exists = db.session.execute(
-            text("SELECT 1 FROM pg_constraint WHERE conname = :name AND conrelid = to_regclass(:tbl)"),
-            {"name": constraint_name, "tbl": table_name},
-        ).first()
-        if exists:
-            click.echo(f"Skipped {table_name}.{constraint_name} (already exists)")
-            skipped += 1
-            continue
-        try:
-            db.session.execute(text(f'ALTER TABLE "{table_name}" ADD CONSTRAINT {constraint_name} CHECK ({condition}) NOT VALID'))
-            db.session.execute(text(f'ALTER TABLE "{table_name}" VALIDATE CONSTRAINT {constraint_name}'))
-            db.session.commit()
-            click.echo(f"Added   {table_name}.{constraint_name}")
-            added += 1
-        except Exception as exc:
-            db.session.rollback()
-            click.echo(f"FAILED  {table_name}.{constraint_name}: {str(exc).splitlines()[0]}", err=True)
-            failed += 1
-    click.echo(f"Done. Added: {added}, skipped: {skipped}, failed: {failed}.")
-    if failed:
-        raise click.ClickException("Some constraints failed. Fix the offending rows and run the command again.")
- 
- 
+
+
 @app.cli.command("create-user")
 @click.argument("username")
 @click.argument("role", type=click.Choice(ALL_ROLES))
@@ -960,8 +729,8 @@ def create_user(username, role, password):
     db.session.add(user)
     db.session.commit()
     click.echo(f"Created {role} account: {username}")
- 
- 
+
+
 @app.cli.command("add-product")
 @click.argument("product_id")
 @click.argument("name")
@@ -986,8 +755,8 @@ def add_product(product_id, name, category, price):
         product.unit_price = amount
     db.session.commit()
     click.echo(f"Saved product {product_id}: {name} at ₱{amount}.")
- 
- 
+
+
 @app.cli.command("add-customer")
 @click.argument("name")
 @click.argument("credit_limit")
@@ -1002,9 +771,9 @@ def add_customer(name, credit_limit, phone):
     db.session.add(customer)
     db.session.commit()
     click.echo(f"Added customer {name}.")
- 
- 
- 
+
+
+
 @app.cli.command("demo-stock")
 @click.option("--quantity", default=50, type=click.IntRange(1, 10000), show_default=True)
 @click.option("--owner", default="owner", show_default=True)
@@ -1029,9 +798,8 @@ def demo_stock(quantity, owner):
         db.session.add(InventoryMovement(product_id=product.product_id, movement_type="Opening stock", quantity_change=quantity, balance_after=quantity, reference="Local demo setup", created_by=user.id))
     db.session.commit()
     click.echo(f"Initialized demo stock for {len(rows)} products.")
- 
- 
+
+
 if __name__ == "__main__":
     app.run(debug=True)
  
-Claude finished the response
