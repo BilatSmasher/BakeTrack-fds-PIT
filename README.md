@@ -24,6 +24,12 @@ The system provides a centralized platform for managing bakery operations, inclu
 
 ---
 
+## Github Progress Tracker
+
+[https://github.com/users/BilatSmasher/projects/2/settings]
+
+---
+
 ## Group Members and Roles
 
 | GitHub Username | Group Member Name | Role / Contribution |
