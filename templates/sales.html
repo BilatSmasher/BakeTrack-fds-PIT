@@ -40,7 +40,7 @@
         <td>{% for item in sale.items %}<div>{{ item.product_name }} × {{ item.quantity }} <span class="muted">(₱{{ '%.2f'|format(item.unit_price) }} each)</span></div>{% endfor %}</td>
         <td><b>₱{{ '%.2f'|format(sale.total) }}</b></td>
         <td><span class="tag {{ 'low' if sale.payment_method == 'Credit' else 'good' }}">{{ sale.payment_method }}</span></td>
-        <td><span class="tag {{ 'low' if sale.status == 'Voided' else 'good' }}">{{ sale.status }}</span>{% if sale.status == 'Voided' and sale.void_reason %}<div class="muted small">{{ sale.void_reason }}</div>{% endif %}</td>
+        <td><span class="tag {{ 'low' if sale.status == 'Voided' else 'good' }}">{{ sale.status }}</span></td>
         <td>{{ sale.creator.username }}</td>
         {% if can_void %}<td>{% if sale.status == 'Completed' %}<form method="post" action="{{ url_for('void_sale', sale_id=sale.id) }}" onsubmit="return confirm('Void this sale? Its history will be retained and finished stock restored.')"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn" type="submit">Void sale</button></form>{% else %}—{% endif %}</td>{% endif %}
       </tr>
