@@ -44,6 +44,7 @@ class User(UserMixin, db.Model):
     username = db.Column(db.String(80), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
     role = db.Column(db.String(40), nullable=False)
+    is_active = db.Column(db.Boolean, nullable=False, default=True, server_default=text("true"))
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
@@ -62,6 +63,7 @@ class Product(db.Model):
     quantity_sold = db.Column(db.Integer, nullable=False, default=0)
     total_sales = db.Column(db.Numeric(10, 2), nullable=False, default=0)
     stock_quantity = db.Column(db.Integer, nullable=False, default=0)
+    is_active = db.Column(db.Boolean, nullable=False, default=True, server_default=text("true"))
 
 
 class Customer(db.Model):
@@ -69,6 +71,7 @@ class Customer(db.Model):
     name = db.Column(db.String(120), nullable=False)
     phone = db.Column(db.String(40))
     credit_limit = db.Column(db.Numeric(10, 2), nullable=False, default=0)
+    is_active = db.Column(db.Boolean, nullable=False, default=True, server_default=text("true"))
 
 
 class Sale(db.Model):
@@ -80,6 +83,7 @@ class Sale(db.Model):
     contact_number = db.Column(db.String(40))
     payment_method = db.Column(db.String(10), nullable=False)  # Cash / Credit
     total = db.Column(db.Numeric(10, 2), nullable=False)
+    status = db.Column(db.String(20), nullable=False, default="Completed", server_default="Completed")
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     created_by = db.Column(db.Integer, db.ForeignKey("app_user.id"), nullable=False)
     customer = db.relationship("Customer", backref="sales")
@@ -172,7 +176,8 @@ class LoginAttempt(db.Model):
 
 @login_manager.user_loader
 def load_user(user_id):
-    return db.session.get(User, int(user_id))
+    user = db.session.get(User, int(user_id))
+    return user if user and user.is_active else None
 
 
 def roles_required(*allowed_roles):
@@ -180,6 +185,9 @@ def roles_required(*allowed_roles):
         @wraps(view)
         @login_required
         def wrapped(*args, **kwargs):
+            if not current_user.is_active:
+                logout_user()
+                return redirect(url_for("login"))
             if current_user.role not in allowed_roles:
                 if request.path.startswith("/api/"):
                     return jsonify(error="You do not have permission to do that."), 403
@@ -200,7 +208,7 @@ ALL_ROLES = ("Owner / Inventory Manager", "Cashier", "Master Baker")
 
 def customer_balance(customer_id):
     credit_sales = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(
-        Sale.customer_id == customer_id, Sale.payment_method == "Credit"
+        Sale.customer_id == customer_id, Sale.payment_method == "Credit", Sale.status == "Completed"
     ).scalar()
     payments = db.session.query(func.coalesce(func.sum(CreditPayment.amount), 0)).filter(
         CreditPayment.customer_id == customer_id
@@ -255,7 +263,7 @@ def login():
         if recent_failures >= 5:
             flash("Too many failed login attempts. Try again in 15 minutes.", "error")
             return render_template("login.html"), 429
-        user = User.query.filter_by(username=username).first()
+        user = User.query.filter_by(username=username, is_active=True).first()
         success = bool(user and user.check_password(password))
         db.session.add(LoginAttempt(username=username[:80] or "unknown", ip_address=ip[:64], succeeded=success))
         db.session.commit()
@@ -282,12 +290,12 @@ def dashboard():
     today = local_now.date()
     day_start = (local_now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(hours=8)).replace(tzinfo=None)
     day_end = day_start + timedelta(days=1)
-    today_query = Sale.query.filter(Sale.created_at >= day_start, Sale.created_at < day_end)
-    today_sales = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(Sale.created_at >= day_start, Sale.created_at < day_end).scalar()
-    today_cash = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(Sale.created_at >= day_start, Sale.created_at < day_end, Sale.payment_method == "Cash").scalar()
-    today_credit = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(Sale.created_at >= day_start, Sale.created_at < day_end, Sale.payment_method == "Credit").scalar()
+    today_query = Sale.query.filter(Sale.status == "Completed", Sale.created_at >= day_start, Sale.created_at < day_end)
+    today_sales = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(Sale.status == "Completed", Sale.created_at >= day_start, Sale.created_at < day_end).scalar()
+    today_cash = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(Sale.status == "Completed", Sale.created_at >= day_start, Sale.created_at < day_end, Sale.payment_method == "Cash").scalar()
+    today_credit = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(Sale.status == "Completed", Sale.created_at >= day_start, Sale.created_at < day_end, Sale.payment_method == "Credit").scalar()
     today_count = today_query.count()
-    recent_sales = Sale.query.order_by(Sale.created_at.desc()).limit(6).all()
+    recent_sales = Sale.query.filter_by(status="Completed").order_by(Sale.created_at.desc()).limit(6).all()
     low_items = [x for x in InventoryItem.query.all() if x.stock_status != "In stock"]
     return render_template("dashboard.html", today_sales=today_sales, today_cash=today_cash, today_credit=today_credit, today_count=today_count, sales_count=Sale.query.count(),
         product_count=Product.query.count(), low_items=low_items, recent_sales=recent_sales,
@@ -338,8 +346,12 @@ def products_page():
             db.session.rollback()
             flash(str(exc), "error")
         return redirect(url_for("products_page"))
-    rows = Product.query.order_by(Product.product_name).all()
-    return render_template("products.html", products=rows)
+    show_inactive = request.args.get("show_inactive", "0") == "1"
+    product_query = Product.query
+    if not show_inactive:
+        product_query = product_query.filter_by(is_active=True)
+    rows = product_query.order_by(Product.product_name).all()
+    return render_template("products.html", products=rows, show_inactive=show_inactive)
 
 
 @app.route("/customers", methods=["GET", "POST"])
@@ -366,8 +378,60 @@ def customers_page():
             db.session.rollback()
             flash(str(exc), "error")
         return redirect(url_for("customers_page"))
-    customers = Customer.query.order_by(Customer.name).all()
-    return render_template("customers.html", customers=customers, balances={c.id: customer_balance(c.id) for c in customers})
+    show_inactive = request.args.get("show_inactive", "0") == "1"
+    customer_query = Customer.query
+    if not show_inactive:
+        customer_query = customer_query.filter_by(is_active=True)
+    customers = customer_query.order_by(Customer.name).all()
+    return render_template("customers.html", customers=customers, balances={c.id: customer_balance(c.id) for c in customers}, show_inactive=show_inactive)
+
+
+@app.route("/products/<string:product_id>/deactivate", methods=["POST"])
+@roles_required("Owner / Inventory Manager")
+def deactivate_product(product_id):
+    product = db.session.get(Product, product_id)
+    if not product:
+        abort(404)
+    product.is_active = False
+    db.session.commit()
+    flash("Product deactivated. Existing sales history was preserved.", "success")
+    return redirect(url_for("products_page", show_inactive=request.args.get("show_inactive", "0")))
+
+
+@app.route("/products/<string:product_id>/reactivate", methods=["POST"])
+@roles_required("Owner / Inventory Manager")
+def reactivate_product(product_id):
+    product = db.session.get(Product, product_id)
+    if not product:
+        abort(404)
+    product.is_active = True
+    db.session.commit()
+    flash("Product reactivated.", "success")
+    return redirect(url_for("products_page", show_inactive="1"))
+
+
+@app.route("/customers/<int:customer_id>/deactivate", methods=["POST"])
+@roles_required("Owner / Inventory Manager")
+def deactivate_customer(customer_id):
+    customer = db.session.get(Customer, customer_id)
+    if not customer:
+        abort(404)
+    customer.is_active = False
+    db.session.commit()
+    flash("Customer deactivated. Credit and payment history was preserved.", "success")
+    return redirect(url_for("customers_page", show_inactive=request.args.get("show_inactive", "0")))
+
+
+@app.route("/customers/<int:customer_id>/reactivate", methods=["POST"])
+@roles_required("Owner / Inventory Manager")
+def reactivate_customer(customer_id):
+    customer = db.session.get(Customer, customer_id)
+    if not customer:
+        abort(404)
+    customer.is_active = True
+    db.session.commit()
+    flash("Customer reactivated.", "success")
+    return redirect(url_for("customers_page", show_inactive="1"))
 
 
 @app.route("/ingredients")
@@ -423,7 +487,7 @@ def calendar():
 @app.route("/reports")
 @roles_required(*ALL_ROLES)
 def reports():
-    sales_rows = Sale.query.order_by(Sale.created_at.desc()).all()
+    sales_rows = Sale.query.filter_by(status="Completed").order_by(Sale.created_at.desc()).all()
     total = sum((Decimal(str(x.total)) for x in sales_rows), Decimal("0.00"))
     cash = sum((Decimal(str(x.total)) for x in sales_rows if x.payment_method == "Cash"), Decimal("0.00"))
     credit = sum((Decimal(str(x.total)) for x in sales_rows if x.payment_method == "Credit"), Decimal("0.00"))
@@ -432,7 +496,7 @@ def reports():
     today_total = sum((Decimal(str(x.total)) for x in today_rows), Decimal("0.00"))
     today_cash = sum((Decimal(str(x.total)) for x in today_rows if x.payment_method == "Cash"), Decimal("0.00"))
     today_credit = sum((Decimal(str(x.total)) for x in today_rows if x.payment_method == "Credit"), Decimal("0.00"))
-    return render_template("reports.html", sales_rows=sales_rows, total=total, cash=cash, credit=credit, today_total=today_total, today_cash=today_cash, today_credit=today_credit, today_count=len(today_rows))
+    return render_template("reports.html", sales_rows=sales_rows, total=total, cash=cash, credit=credit, today_total=today_total, today_cash=today_cash, today_credit=today_credit, today_count=len(today_rows), active_count=len(sales_rows))
 
 
 @app.route("/settings", methods=["GET", "POST"])
@@ -450,15 +514,52 @@ def settings():
             db.session.commit()
             flash("Password updated.", "success")
         return redirect(url_for("settings"))
-    return render_template("settings.html")
+    show_inactive_accounts = request.args.get("show_inactive", "0") == "1"
+    users = []
+    if current_user.role == "Owner / Inventory Manager":
+        user_query = User.query
+        if not show_inactive_accounts:
+            user_query = user_query.filter_by(is_active=True)
+        users = user_query.order_by(User.username).all()
+    return render_template("settings.html", users=users, show_inactive_accounts=show_inactive_accounts)
+
+
+@app.route("/users/<int:user_id>/deactivate", methods=["POST"])
+@roles_required("Owner / Inventory Manager")
+def deactivate_user(user_id):
+    user = db.session.get(User, user_id)
+    if not user:
+        abort(404)
+    if user.id == current_user.id:
+        flash("You cannot deactivate your own account.", "error")
+        return redirect(url_for("settings"))
+    if user.role == "Owner / Inventory Manager" and User.query.filter_by(role="Owner / Inventory Manager", is_active=True).count() <= 1:
+        flash("The last active owner account cannot be deactivated.", "error")
+        return redirect(url_for("settings"))
+    user.is_active = False
+    db.session.commit()
+    flash("User account deactivated.", "success")
+    return redirect(url_for("settings", show_inactive=1))
+
+
+@app.route("/users/<int:user_id>/reactivate", methods=["POST"])
+@roles_required("Owner / Inventory Manager")
+def reactivate_user(user_id):
+    user = db.session.get(User, user_id)
+    if not user:
+        abort(404)
+    user.is_active = True
+    db.session.commit()
+    flash("User account reactivated.", "success")
+    return redirect(url_for("settings", show_inactive=1))
 
 
 @app.route("/sales")
 @roles_required(*ALL_ROLES)
 def sales():
     sales_rows = Sale.query.order_by(Sale.created_at.desc()).limit(100).all()
-    products = Product.query.order_by(Product.product_name).all()
-    customers = Customer.query.order_by(Customer.name).all()
+    products = Product.query.filter_by(is_active=True).order_by(Product.product_name).all()
+    customers = Customer.query.filter_by(is_active=True).order_by(Customer.name).all()
     customer_data = [
         {"id": c.id, "name": c.name, "phone": c.phone or "",
          "credit_limit": str(c.credit_limit), "balance": str(customer_balance(c.id))}
@@ -466,7 +567,8 @@ def sales():
     ]
     return render_template(
         "sales.html", sales=sales_rows, products=products, customers=customer_data,
-        can_record=current_user.role in SALES_ROLES
+        can_record=current_user.role in SALES_ROLES,
+        can_void=current_user.role == "Owner / Inventory Manager"
     )
 
 
@@ -577,8 +679,8 @@ def create_sale():
             raise ValueError("Choose Cash or Credit.")
         customer_id = int(data["customer_id"]) if data.get("customer_id") else None
         customer = db.session.get(Customer, customer_id) if customer_id else None
-        if customer_id and not customer:
-            raise ValueError("Selected customer was not found.")
+        if customer_id and (not customer or not customer.is_active):
+            raise ValueError("Selected customer was not found or is inactive.")
         customer_name = (data.get("customer_name") or (customer.name if customer else "")).strip()
         contact = (data.get("contact_number") or (customer.phone if customer else "")).strip()
         if payment_method == "Credit" and not customer:
@@ -591,8 +693,8 @@ def create_sale():
         for raw in raw_items:
             product = db.session.get(Product, str(raw.get("product_id", "")))
             quantity = int(raw.get("quantity", 0))
-            if not product:
-                raise ValueError("A selected product is unavailable.")
+            if not product or not product.is_active:
+                raise ValueError("A selected product is unavailable or inactive.")
             if quantity < 1 or quantity > 10000:
                 raise ValueError("Quantity must be at least 1.")
             unit_price = Decimal(str(product.unit_price))
@@ -640,6 +742,68 @@ def create_sale():
         return jsonify(error=str(exc)), 400
 
 
+@app.route("/sales/<int:sale_id>/void", methods=["POST"])
+@roles_required("Owner / Inventory Manager")
+def void_sale(sale_id):
+    sale = Sale.query.filter_by(id=sale_id).with_for_update().first()
+    if not sale:
+        abort(404)
+    if sale.status == "Voided":
+        flash("This sale has already been voided.", "error")
+        return redirect(url_for("sales"))
+    if sale.status != "Completed":
+        flash("Only completed sales can be voided.", "error")
+        return redirect(url_for("sales"))
+    try:
+        if sale.payment_method == "Credit" and sale.customer_id is not None:
+            remaining_credit_sales = db.session.query(func.coalesce(func.sum(Sale.total), 0)).filter(
+                Sale.customer_id == sale.customer_id, Sale.payment_method == "Credit",
+                Sale.status == "Completed", Sale.id != sale.id
+            ).scalar()
+            payments = db.session.query(func.coalesce(func.sum(CreditPayment.amount), 0)).filter(
+                CreditPayment.customer_id == sale.customer_id
+            ).scalar()
+            if Decimal(str(remaining_credit_sales)) - Decimal(str(payments)) < 0:
+                flash("This credit sale cannot be voided because recorded customer payments would exceed the remaining completed credit sales. Review the payment history first.", "error")
+                return redirect(url_for("sales"))
+        claimed = db.session.query(Sale).filter(
+            Sale.id == sale.id, Sale.status == "Completed"
+        ).update({Sale.status: "Voided"}, synchronize_session=False)
+        if claimed != 1:
+            db.session.rollback()
+            flash("This sale has already been voided.", "error")
+            return redirect(url_for("sales"))
+        void_quantities = {}
+        void_totals = {}
+        for item in sale.items:
+            void_quantities[item.product_id] = void_quantities.get(item.product_id, 0) + item.quantity
+            void_totals[item.product_id] = void_totals.get(item.product_id, Decimal("0.00")) + Decimal(str(item.line_total))
+        for product_id, quantity in void_quantities.items():
+            product = db.session.get(Product, product_id)
+            if not product:
+                raise ValueError(f"Product {product_id} is missing; sale was not voided.")
+            existing_adjustment = InventoryMovement.query.filter_by(
+                product_id=product_id, movement_type="Sale void", reference=sale.order_number
+            ).first()
+            if not existing_adjustment:
+                product.stock_quantity += quantity
+                product.quantity_sold = max(0, product.quantity_sold - quantity)
+                product.total_sales = max(Decimal("0.00"), (Decimal(str(product.total_sales)) - void_totals[product_id]).quantize(Decimal("0.01")))
+                db.session.add(InventoryMovement(
+                    product_id=product_id, movement_type="Sale void",
+                    quantity_change=quantity, balance_after=product.stock_quantity,
+                    reference=sale.order_number, notes="Finished stock restored from voided sale",
+                    created_by=current_user.id
+                ))
+        sale.status = "Voided"
+        db.session.commit()
+        flash("Sale voided. Its history was retained and finished-product stock restored.", "success")
+    except (ValueError, InvalidOperation) as exc:
+        db.session.rollback()
+        flash(str(exc), "error")
+    return redirect(url_for("sales"))
+
+
 @app.route("/api/customers/<int:customer_id>/payment", methods=["POST"])
 @roles_required(*SALES_ROLES)
 def record_credit_payment(customer_id):
@@ -669,7 +833,7 @@ def record_credit_payment(customer_id):
 @app.route("/api/customers")
 @roles_required(*ALL_ROLES)
 def customer_balances():
-    rows = Customer.query.order_by(Customer.name).all()
+    rows = Customer.query.filter_by(is_active=True).order_by(Customer.name).all()
     return jsonify([
         {"id": c.id, "name": c.name, "credit_limit": str(c.credit_limit),
          "balance": str(customer_balance(c.id))}
@@ -685,6 +849,18 @@ def init_db():
     if "stock_quantity" not in columns:
         db.session.execute(text("ALTER TABLE sample_product_dataset ADD COLUMN stock_quantity INTEGER NOT NULL DEFAULT 0"))
         db.session.commit()
+    migrations = {
+        "app_user": {"is_active": "BOOLEAN NOT NULL DEFAULT TRUE"},
+        "sample_product_dataset": {"is_active": "BOOLEAN NOT NULL DEFAULT TRUE"},
+        "customer": {"is_active": "BOOLEAN NOT NULL DEFAULT TRUE"},
+        "sale": {"status": "VARCHAR(20) NOT NULL DEFAULT 'Completed'"},
+    }
+    for table_name, new_columns in migrations.items():
+        existing_columns = {column["name"] for column in inspect(db.engine).get_columns(table_name)}
+        for column_name, column_definition in new_columns.items():
+            if column_name not in existing_columns:
+                db.session.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_definition}"))
+    db.session.commit()
     seed_file = Path(__file__).with_name("product_seed.csv")
     if seed_file.exists() and Product.query.count() == 0:
         with seed_file.open(newline="", encoding="utf-8") as csv_file:
@@ -802,3 +978,4 @@ def demo_stock(quantity, owner):
 
 if __name__ == "__main__":
     app.run(debug=True)
+    
