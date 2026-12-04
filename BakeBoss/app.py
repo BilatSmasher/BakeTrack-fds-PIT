@@ -965,6 +965,98 @@ def init_db():
     click.echo("Database initialized. Sample records use dummy data.")
 
 
+@app.cli.command("apply-check-constraints")
+def apply_check_constraints():
+    """
+    Add the CHECK constraints declared in the SQLAlchemy models to an
+    existing PostgreSQL database. Existing rows are checked first.
+    This command does not delete or rewrite records.
+    """
+    if db.engine.dialect.name != "postgresql":
+        raise click.ClickException(
+            "This command is for PostgreSQL (such as the Render database). "
+            "For an existing SQLite database, use an Alembic batch migration."
+        )
+
+    inspector = inspect(db.engine)
+    pending = []
+    invalid_rows = []
+
+    for table in db.metadata.sorted_tables:
+        if not inspector.has_table(table.name, schema=table.schema):
+            continue
+
+        existing_names = {
+            item.get("name")
+            for item in inspector.get_check_constraints(
+                table.name, schema=table.schema
+            )
+        }
+
+        for constraint in table.constraints:
+            if not isinstance(constraint, CheckConstraint):
+                continue
+            if not constraint.name or constraint.name in existing_names:
+                continue
+
+            condition = str(constraint.sqltext)
+            preparer = db.engine.dialect.identifier_preparer
+            table_name = preparer.quote(table.name)
+            if table.schema:
+                table_name = (
+                    preparer.quote_schema(table.schema) + "." + table_name
+                )
+
+            invalid_count = db.session.execute(
+                text(
+                    f"SELECT COUNT(*) FROM {table_name} "
+                    f"WHERE NOT ({condition})"
+                )
+            ).scalar()
+
+            if invalid_count:
+                invalid_rows.append(
+                    f"{table.name}.{constraint.name}: "
+                    f"{invalid_count} existing row(s) violate the rule"
+                )
+            else:
+                pending.append((table_name, constraint.name, condition))
+
+    if invalid_rows:
+        raise click.ClickException(
+            "No constraints were added because existing data must be "
+            "corrected first:\n- " + "\n- ".join(invalid_rows)
+        )
+
+    if not pending:
+        click.echo("All declared CHECK constraints are already present.")
+        return
+
+    try:
+        with db.engine.begin() as connection:
+            for table_name, constraint_name, condition in pending:
+                quoted_constraint = (
+                    db.engine.dialect.identifier_preparer.quote(
+                        constraint_name
+                    )
+                )
+                connection.execute(
+                    text(
+                        f"ALTER TABLE {table_name} "
+                        f"ADD CONSTRAINT {quoted_constraint} "
+                        f"CHECK ({condition})"
+                    )
+                )
+    except Exception as exc:
+        raise click.ClickException(
+            "Could not apply the CHECK constraints. The database "
+            "transaction was rolled back. Review the error and database "
+            f"schema before retrying. Details: {exc}"
+        )
+
+    click.echo(f"Successfully added {len(pending)} CHECK constraint(s).")
+
+
 @app.cli.command("create-user")
 @click.argument("username")
 @click.argument("role", type=click.Choice(ALL_ROLES))
@@ -1051,3 +1143,4 @@ def demo_stock(quantity, owner):
 
 if __name__ == "__main__":
     app.run(debug=True)
+    
