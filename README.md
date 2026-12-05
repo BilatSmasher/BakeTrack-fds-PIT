@@ -14,7 +14,7 @@ The system provides a centralized platform for managing bakery operations, inclu
  
 ## Live Application
 
-[https://bakeboss.onrender.com/dashboard]
+[https://bakeboss.onrender.com/login?next=%2Fdashboard]
 
 ---
 
